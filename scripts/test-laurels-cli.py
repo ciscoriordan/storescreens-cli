@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -49,16 +50,23 @@ def main():
         missing = run("laurels", str(config), "--output", "generated", environment=empty_path, success=False)
         assert "Koubou 0.21 or later is required" in missing.stderr
         assert "brew install bitomule/tap/koubou" in missing.stderr
+        settings = yaml.safe_load(template)
+        settings["defaults"] = {"branch_height": "content"}
+        settings["laurels"][1]["branch_height"] = "6%"
+        config.write_text(yaml.safe_dump(settings))
         run("laurels", str(config), "--output", "generated artwork", "--render")
         output = project / "generated artwork"
-        assert not json.loads((output / "layout-check.json").read_text())["errors"]
+        report = json.loads((output / "layout-check.json").read_text())
+        assert not report["errors"]
+        first, second = report["badges"]
+        for badge, expected_height in ((first, first["text"]["height"]), (second, 2868 * .06)):
+            assert all(math.isclose(branch["height"], expected_height, abs_tol=.1) for branch in badge["branches"])
         image, = (output / "rendered").rglob("laurels.png")
         with Image.open(image) as pixels:
             assert pixels.size == (1320, 2868)
         digest = hashlib.sha256(image.read_bytes()).hexdigest()
-        invalid = yaml.safe_load(template)
-        invalid["laurels"][0]["nudge"] = {"x_pct": -100}
-        config.write_text(yaml.safe_dump(invalid))
+        settings["laurels"][0]["nudge"] = {"x_pct": -100}
+        config.write_text(yaml.safe_dump(settings))
         run("laurels", str(config), "--output", "generated artwork", "--render", success=False)
         assert json.loads((output / "layout-check.json").read_text())["errors"]
         assert hashlib.sha256(image.read_bytes()).hexdigest() == digest

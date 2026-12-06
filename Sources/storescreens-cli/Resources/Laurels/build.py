@@ -13,7 +13,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent
 POSITIONS = ("above_title", "above_subtitle", "below_subtitle")
 BADGE_KEYS = {"title", "subtitle", "color", "position", "max_height_pct", "inset_pct",
-              "nudge", "content_nudge", "title_scale", "subtitle_scale", "branch_scale"}
+              "nudge", "content_nudge", "title_scale", "subtitle_scale", "branch_scale", "branch_height"}
 
 
 def text(value, name):
@@ -28,6 +28,17 @@ def number(value, name, lower, upper):
     if isinstance(value, bool) or not isinstance(value, (float, int)) or not lower <= value <= upper:
         raise ValueError(f"{name} must be a number from {lower} to {upper}")
     return value
+
+
+def branch_height(value, canvas_height, name):
+    if value is None or value == "content":
+        return value
+    if isinstance(value, str) and re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)%", value):
+        percent = number(float(value[:-1]), name, 0.1, 100)
+        return canvas_height * percent / 100
+    if type(value) in (int, float):
+        return number(value, name, 1, 8192)
+    raise ValueError(f'{name} must be "content", a pixel height, or a percentage like "6%"')
 
 
 def load_config(path, size=None):
@@ -84,6 +95,8 @@ def load_config(path, size=None):
                                        ("title_scale", 1, .5, 2), ("subtitle_scale", 1, .5, 2),
                                        ("branch_scale", 1, .5, 2)):
             badge[key] = number(badge.get(key, default), key, low, high)
+        badge["branch_height"] = branch_height(badge.get("branch_height"), data["size"][1],
+                                               f"laurels[{index}].branch_height")
         for key in ("nudge", "content_nudge"):
             nudge = badge.get(key, {})
             if not isinstance(nudge, dict) or nudge.keys() - {"x_pct", "y_pct"}:

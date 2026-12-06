@@ -29,7 +29,7 @@ Prebuilt binaries require an Apple silicon Mac with macOS 14 or later. Capture r
 ### mise
 
 ```sh
-mise use -g github:ciscoriordan/storescreens-cli@4.2.0
+mise use -g github:ciscoriordan/storescreens-cli@4.2.1
 storescreens --version
 ```
 
@@ -229,10 +229,14 @@ laurels:
     nudge: {x_pct: -2, y_pct: 0}
     content_nudge: {x_pct: 0, y_pct: -3}
     inset_pct: 4
-    branch_scale: 1.05
+    branch_height: content
+  - title: Every Tense
+    branch_height: 180
 ```
 
-`nudge` moves the badge; `content_nudge` moves only its text. Values are percentages of the badge's width or height. Checked renders reject clipping and collisions before invoking Koubou and preserve previous PNGs when validation fails. Omit `--render` to prepare an editable Koubou project, or use `--size 2064x2752` to override the canvas. See the [complete layout settings](examples/laurels/README.md).
+In StoreScreens 4.2.1 and later, use `branch_height: content` to match the rendered title and subtitle, including line wraps. Set a number for pixels, or a quoted percentage such as `"6%"` to size the branches relative to the canvas height. Put `branch_height` under `defaults` to share it across badges.
+
+`nudge` moves the badge, and `content_nudge` moves only its text. Values are percentages of the badge's width or height. Checked renders reject clipping and collisions before invoking Koubou and preserve previous PNGs when validation fails. Omit `--render` to prepare an editable Koubou project, or use `--size 2064x2752` to override the canvas. See the [complete layout settings](examples/laurels/README.md).
 
 Koubou 0.21 or later is required for this workflow; run `kou setup-html` after installing it. `--print-template` works without Koubou. Capture and the MCP server remain independent of the rendering tools.
 

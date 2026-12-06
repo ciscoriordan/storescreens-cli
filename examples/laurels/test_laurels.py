@@ -73,6 +73,37 @@ class LaurelTests(unittest.TestCase):
         _, report, _, _ = self.generate()
         self.assertEqual(report["errors"], [])
 
+    def test_branches_match_text_after_wrapping(self):
+        self.fixture["size"] = [420, 1000]
+        self.fixture["laurels"] = [{
+            "title": "A complete guide to Spanish verb conjugations",
+            "subtitle": "Every tense",
+            "branch_height": "content",
+            "branch_scale": 1.5,
+        }]
+        page, report, _, _ = self.generate()
+        self.assertEqual(report["errors"], [])
+        title = page.locator('.laurel-title')
+        self.assertGreater(title.bounding_box()["height"], title.evaluate(
+            "element => parseFloat(getComputedStyle(element).lineHeight) + 1"))
+        badge = report["badges"][0]
+        for branch in badge["branches"]:
+            self.assertAlmostEqual(branch["height"], badge["text"]["height"], delta=.1)
+            self.assertAlmostEqual(branch["y"], badge["text"]["y"], delta=.1)
+
+    def test_manual_branch_height_can_override_a_shared_height(self):
+        self.fixture["defaults"] = {"branch_height": "4.5%", "branch_scale": 1.5}
+        self.fixture["laurels"][1]["branch_height"] = 120
+        for size in ([1320, 2868], [2064, 2752]):
+            with self.subTest(size=size):
+                self.fixture["size"] = size
+                _, report, _, _ = self.generate()
+                self.assertEqual(report["errors"], [])
+                for badge, expected in zip(report["badges"], (size[1] * .045, 120), strict=True):
+                    for branch in badge["branches"]:
+                        self.assertAlmostEqual(branch["height"], expected, delta=.1)
+                        self.assertAlmostEqual(branch["width"], expected * 450 / 802, delta=.1)
+
     def test_last_badge_is_centered_after_wrapping(self):
         self.fixture["laurels"].append({"title": "Learn Offline", "subtitle": ["Practice anywhere"]})
         page, report, _, _ = self.generate()
@@ -176,6 +207,8 @@ class LaurelTests(unittest.TestCase):
     def test_invalid_keys_and_numbers_fail_before_generating(self):
         for patch in ({"laurels": [{"title": "Test", "nudeg": {}}]},
                       {"size": [0, 100]}, {"defaults": {"max_height_pct": float('nan')}},
+                      {"defaults": {"branch_height": True}}, {"defaults": {"branch_height": "0%"}},
+                      {"defaults": {"branch_height": -1}}, {"defaults": {"branch_height": "auto"}},
                       {"max_columns": 1.5}, {"laurels": [{"title": ""}]}):
             with self.subTest(patch=patch):
                 source = self.root / "invalid.yml"

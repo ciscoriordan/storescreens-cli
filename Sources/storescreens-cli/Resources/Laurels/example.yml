@@ -6,6 +6,10 @@ color: "#f4ead5"
 # Add a raw or already framed image; paths are relative to this file.
 # image: ../../screenshots/framed/home.png
 position: above_subtitle
+# Uncomment to match branch height to each badge's title and subtitle.
+# defaults:
+#   branch_height: content
+# Set branch_height: 180 on a badge for pixels, or branch_height: "6%" for a share of canvas height.
 laurels:
   - title: 5,064 Verbs
     subtitle: [Spanish conjugations]

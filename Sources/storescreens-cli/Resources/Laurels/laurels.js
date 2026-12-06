@@ -18,47 +18,59 @@ window.laurelLayoutReady = (async () => {
   const errors = [];
   const badges = [];
   const rows = [];
+  const branchAspectRatio = 450 / 802;
   function preferredTextWidth(text, size, weight) {
     measure.font = `${weight} ${size}px ${config.font}`;
     return Math.max(0, ...text.split('\n').map(line => measure.measureText(line).width));
   }
   const px = (element, name, value) => element.style.setProperty(`--${name}`, `${value}px`);
-  function fitBadge(item, cellWidth) {
-    const {node, copy, settings: s} = item;
-    const branchHeight = item.height * s.branch_scale;
-    const branchWidth = branchHeight * 450 / 802;
-    const inset = item.height * s.inset_pct / 100;
-    const copyGap = item.height * .05;
-    const leafGap = item.height * .025;
-    const side = branchWidth - inset + leafGap;
+  function badgeSide(item, branchHeight, insetPercent) {
+    const branchWidth = branchHeight * branchAspectRatio;
+    const inset = item.height * insetPercent / 100;
+    return Math.max(0, branchWidth - inset + item.height * .025);
+  }
+  function setCopySize(item, scale) {
+    px(item.node, 'title-size', item.titleSize * scale);
+    px(item.node, 'body-size', item.subtitleSize * scale);
+  }
+  function measureCopy(item, cellWidth, branchHeight) {
+    const {copy, settings: s} = item;
+    const side = badgeSide(item, branchHeight, s.inset_pct);
     const badgeWidth = Math.min(cellWidth, Math.max(side * 2 + 1, item.textWidth + side * 2));
     const textWidth = badgeWidth - side * 2;
-    node.style.width = `${badgeWidth}px`;
-    node.style.height = `${Math.max(item.height, branchHeight)}px`;
-    px(node, 'branch-width', branchWidth);
-    px(node, 'branch-height', branchHeight);
-    px(node, 'copy-gap', copyGap);
-    copy.style.left = `${side}px`;
     copy.style.width = `${Math.max(1, textWidth)}px`;
-    let scale = 1;
+    const copyHeight = copy.getBoundingClientRect().height;
+    const fits = textWidth >= 1 && copy.scrollHeight <= item.height * .82 && copy.scrollWidth <= textWidth + 1;
+    return {side, badgeWidth, copyHeight, branchHeight, fits};
+  }
+  function fitBadge(item, cellWidth) {
+    const {node, copy, settings: s} = item;
+    const matchContent = s.branch_height === 'content';
     // Prefer wrapping and row breaks to shrinking; fit within the open center of the leaves.
-    let fitted = false;
+    let layout;
     for (let step = 0; step <= 16; step++) {
-      scale = 1 - step * .025;
-      px(node, 'title-size', item.titleSize * scale);
-      px(node, 'body-size', item.subtitleSize * scale);
-      if (copy.scrollHeight <= item.height * .82 && copy.scrollWidth <= textWidth + 1) {
-        fitted = true;
-        break;
+      setCopySize(item, 1 - step * .025);
+      layout = measureCopy(item, cellWidth, matchContent ? 0 : item.branchHeight);
+      // Taller branches take up more width, which can wrap the text again.
+      // At a given font size, each pass either adds a line or settles.
+      while (matchContent && layout.fits && layout.copyHeight > layout.branchHeight) {
+        layout = measureCopy(item, cellWidth, layout.copyHeight);
       }
+      if (layout.fits) break;
     }
+    const {side, badgeWidth, copyHeight, branchHeight, fits} = layout;
     const nodeHeight = Math.max(item.height, branchHeight);
+    node.style.width = `${badgeWidth}px`;
+    node.style.height = `${nodeHeight}px`;
+    px(node, 'branch-width', branchHeight * branchAspectRatio);
+    px(node, 'branch-height', branchHeight);
     const contentX = badgeWidth * s.content_nudge.x_pct / 100;
     const contentY = nodeHeight * s.content_nudge.y_pct / 100;
-    copy.style.top = `${(nodeHeight - copy.offsetHeight) / 2 + contentY}px`;
+    const centeredCopyHeight = matchContent ? copyHeight : copy.offsetHeight;
+    copy.style.top = `${(nodeHeight - centeredCopyHeight) / 2 + contentY}px`;
     copy.style.left = `${side + contentX}px`;
     node.style.transform = `translate(${badgeWidth * s.nudge.x_pct / 100}px, ${nodeHeight * s.nudge.y_pct / 100}px)`;
-    if (textWidth < 1 || !fitted) errors.push(`${item.id}: text cannot fit at a readable size`);
+    if (!fits) errors.push(`${item.id}: text cannot fit at a readable size`);
   }
   for (const [index, s] of config.laurels.entries()) {
     const id = `laurel-${index + 1}`;
@@ -90,11 +102,20 @@ window.laurelLayoutReady = (async () => {
     const subtitleSize = h * .16 * s.subtitle_scale;
     const textWidth = Math.max(preferredTextWidth(s.title, titleSize, '700'),
                               preferredTextWidth(s.subtitle, subtitleSize, '400'));
+    const item = {id, node, copy, settings: s, height: h, titleSize, subtitleSize, textWidth};
+    px(node, 'copy-gap', h * .05);
+    setCopySize(item, 1);
+    let branchHeight = s.branch_height ?? h * s.branch_scale;
+    if (branchHeight === 'content') {
+      copy.style.width = 'max-content';
+      branchHeight = copy.getBoundingClientRect().height;
+    }
+    item.branchHeight = branchHeight;
     // Tightening the branches should not shift the text's grid slot. Reserve extra
     // width only when opening them outward, which can genuinely require another row.
-    badges.push({id, node, copy, settings: s, height: h, titleSize, subtitleSize, textWidth,
-                 fittingWidth: textWidth + 2 * (h * s.branch_scale * 450 / 802 - h * s.inset_pct / 100 + h * .025),
-                 preferredWidth: textWidth + 2 * (h * s.branch_scale * 450 / 802 - h * Math.min(0, s.inset_pct) / 100 + h * .025)});
+    item.fittingWidth = textWidth + 2 * badgeSide(item, branchHeight, s.inset_pct);
+    item.preferredWidth = textWidth + 2 * badgeSide(item, branchHeight, Math.min(0, s.inset_pct));
+    badges.push(item);
   }
   for (const row of document.querySelectorAll('.laurel-row')) {
     const items = badges.filter(item => item.node.parentElement === row);

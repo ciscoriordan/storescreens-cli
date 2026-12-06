@@ -68,6 +68,7 @@ position: above_subtitle
 max_columns: 3
 defaults:
   max_height_pct: 8
+  branch_height: content
   color: "#f4ead5"
   inset_pct: 4
 laurels:
@@ -75,21 +76,22 @@ laurels:
     subtitle: [Spanish conjugations]
     nudge: {x_pct: -2, y_pct: 0}
     content_nudge: {x_pct: 0, y_pct: -3}
-    branch_scale: 1.05
     title_scale: 1.1
     subtitle_scale: 0.95
   - title: Every Tense
     subtitle: [All moods and forms]
+    branch_height: "6%"
 ```
 
 | Setting | Meaning |
 | --- | --- |
 | `position` | `above_title`, `above_subtitle`, or `below_subtitle` (default); can be set globally or per badge |
-| `max_height_pct` | Badge height as a percentage of the canvas height |
+| `max_height_pct` | Base badge height and text sizing as a percentage of the canvas height |
 | `nudge.x_pct`, `nudge.y_pct` | Move the entire badge by a percentage of its own width or height |
 | `content_nudge.x_pct`, `content_nudge.y_pct` | Move only the text, in the same badge-relative units |
 | `inset_pct` | Move branches inward, as a percentage of badge height; negative values open them outward |
-| `branch_scale` | Scale both branches without scaling the text |
+| `branch_height` | `content` matches the final title and subtitle stack, a number such as `180` sets pixels, and a quoted percentage such as `"6%"` uses the current canvas height |
+| `branch_scale` | Scale the branches relative to the base badge height when `branch_height` is omitted or `null` |
 | `title_scale`, `subtitle_scale` | Adjust the preferred text sizes independently |
 | `color` | Three- or six-digit hex color for the badge and text |
 
@@ -98,6 +100,12 @@ Positive x moves right; positive y moves down. Global `padding_pct` defaults to
 `max_columns` limits row columns without forcing narrow text. `background`,
 `color`, and `font` set the page palette and typeface; the default is Georgia.
 Font files are not bundled.
+
+StoreScreens 4.2.1 adds `branch_height` to set the height of both branches. The layout accounts for the
+resulting width when it wraps and fits the text. `max_height_pct` still sets the
+base height reserved for the badge and its preferred text size. A badge can use
+`branch_height: null` to restore sizing from `max_height_pct` and `branch_scale`
+when it inherits a height from `defaults`.
 
 The title, subtitle, image, and each badge have `data-kou-id` annotations, so
 Koubou writes their measured positions to `laurels.layout.json` beside the PNG.
