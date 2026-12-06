@@ -93,6 +93,10 @@ kou generate ../MyApp/koubou-tablet.yml
 
 These example frames have screen areas matching the 1320×2868 phone and 2064×2752 tablet captures. Select a matching frame and output size for different devices. The helper writes relative image paths and a simple centered layout; all framing and rendering happen in Koubou. Review the generated layout, localizations, colors, and output sizes before adopting it as a marketing template.
 
+## Add laurel badges
+
+For badges around rating, review, or feature copy, use the [Koubou laurel layout pack](laurels/README.md). It includes the laurel artwork used in Flex, measured default positioning, individual badge and text offsets, and checked renders for phone, tablet, and landscape artwork.
+
 ## Preview an upload
 
 After reviewing a rendered image, use ASC CLI's dry-run mode with your application's existing version:

@@ -1,0 +1,13 @@
+size: [1320, 2868]
+title: [Practice Spanish., Remember more.]
+subtitle: A little practice, every day.
+background: "#182723"
+color: "#f4ead5"
+# Add a raw or already framed image; paths are relative to this file.
+# image: ../../screenshots/framed/home.png
+position: above_subtitle
+laurels:
+  - title: 5,064 Verbs
+    subtitle: [Spanish conjugations]
+  - title: Every Tense
+    subtitle: [All moods and forms]

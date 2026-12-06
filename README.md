@@ -208,6 +208,8 @@ Capture disables Xcode's additional simulator diagnostics collection after faile
 
 ## Handoff to Koubou and ASC CLI
 
+The optional [Koubou laurel layout pack](examples/laurels/README.md) reuses the laurel artwork from Flex's screenshots. A small YAML file supplies badge titles and subtitles; the helper measures text, arranges rows, and provides separate positioning controls for each badge, its branches, and its contents. Checked renders reject clipping and collisions before invoking Koubou. This is a standalone Koubou example; the CLI and MCP server remain capture-only.
+
 Raw PNGs work with other screenshot renderers and upload tools too. Koubou and ASC CLI are our recommended combination, and the examples below use them.
 
 `manifest.json` records the scheme, generator version, timestamp, simulator, screen-size label, locale, appearance, screenshot names, and relative PNG paths. For example, a capture can produce `en-US/light/iPhone_6.9_Home.png`. Reference those PNG paths as Koubou image assets; keep the rendering configuration, templates, fonts, reviewed copy, and capture configuration in the application's source control.

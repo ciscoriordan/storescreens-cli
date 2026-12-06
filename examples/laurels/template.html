@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="laurels.css">
+  <script src="laurels.js" defer></script>
+</head>
+<body>
+  <main>
+    <div class="copy-stack">
+    <section class="laurel-row" data-position="above_title"></section>
+    @@title@@
+    <section class="laurel-row" data-position="above_subtitle"></section>
+    @@subtitle@@
+    <section class="laurel-row" data-position="below_subtitle"></section>
+    </div>
+    @@image@@
+  </main>
+  <script type="application/json" id="laurel-settings">@@settings@@</script>
+  <template id="laurel-art">@@laurel@@</template>
+</body>
+</html>

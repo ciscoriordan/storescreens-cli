@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; }
+body { background: var(--background); color: var(--color); font-family: var(--font); }
+main {
+  height: 100%; padding: var(--padding); display: flex; flex-direction: column;
+  gap: var(--gap); align-items: center;
+}
+.copy-stack { width: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); align-items: center; flex-shrink: 0; }
+h1, .subtitle { margin: 0; text-align: center; white-space: pre-line; overflow-wrap: anywhere; flex-shrink: 0; }
+h1 { font-size: var(--headline-size); line-height: 1.08; font-weight: 700; }
+.subtitle { font-size: var(--subtitle-size); line-height: 1.22; }
+.main-image { display: block; width: 100%; min-height: 0; flex: 1 1 0; object-fit: contain; }
+.laurel-row { width: 100%; display: grid; column-gap: var(--gap); row-gap: var(--gap); flex: 0 0 auto; }
+.laurel-row:empty { display: none; }
+.laurel-badge { position: relative; justify-self: center; flex-shrink: 0; }
+.laurel-branch {
+  position: absolute; top: 50%; width: var(--branch-width); height: var(--branch-height);
+  transform: translateY(-50%);
+}
+.laurel-branch svg { display: block; width: 100%; height: 100%; }
+.laurel-branch path { fill: currentColor; }
+.laurel-branch.left { left: 0; }
+.laurel-branch.right { right: 0; transform: translateY(-50%) scaleX(-1); }
+.laurel-copy {
+  position: absolute; display: flex; flex-direction: column; justify-content: center;
+  align-items: stretch; gap: var(--copy-gap); text-align: center;
+}
+.laurel-title, .laurel-subtitle { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.laurel-title { font-size: var(--title-size); line-height: 1.08; font-weight: 700; }
+.laurel-subtitle { font-size: var(--body-size); line-height: 1.15; }
+.layout-error { position: fixed; inset: 0; padding: 5%; background: #fff; color: #a00; font: 24px Georgia, serif; }
+@media (min-aspect-ratio: 6/5) {
+  main.with-image { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  main.with-image .main-image { height: 100%; }
+}
