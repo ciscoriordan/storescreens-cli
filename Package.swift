@@ -48,7 +48,10 @@ let package = Package(
                 "StorescreensCore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
-            resources: [.copy("Resources/ScreenshotTests.swift.template")]
+            resources: [
+                .copy("Resources/ScreenshotTests.swift.template"),
+                .copy("Resources/Laurels"),
+            ]
         ),
 
         // MCP server executable

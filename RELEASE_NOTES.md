@@ -1,5 +1,5 @@
-StoreScreens 4.1.1 fixes Apple Watch simple captures that could report success while saving the boot logo. Simulator startup now has a bounded readiness check, and Watch simple capture uses a temporary XCUITest runner to wait for visible foreground app content. Failed, missing, or blank captures are rejected without replacing successful output.
+StoreScreens 4.2.0 adds `storescreens laurels`, with the laurel artwork used in Flex bundled into every installation. Run `storescreens laurels --print-template > laurels.yml`, edit the text, then run `storescreens laurels laurels.yml --output screenshots/laurels --render`. No source checkout is needed.
 
-Build products are resolved through Xcode build settings, so Release and custom build configurations work without assuming Debug output paths. Simple capture creates its temporary screenshot directory when reusing DerivedData, and attachment exports use separate directories for each locale and retry.
+Layouts measure text, fit and center badge rows, and adapt to phone, tablet, and landscape canvases. Adjust each badge, its branches, and its text separately. Checked renders reject clipping and collisions before invoking Koubou and preserve previous PNGs when validation fails.
 
-Validated with 159 automated tests and 14 Watch captures across seven locales on 42 mm and 46 mm watchOS 27 simulators, including checks that blank or exited apps fail while preserving previous output.
+Koubou 0.21 or later is required for the laurel workflow and remains optional for simulator setup and capture. The release includes regression coverage for layout behavior, packaged resources, missing dependencies, and rendering from an isolated installation. The README and website include setup and positioning instructions.

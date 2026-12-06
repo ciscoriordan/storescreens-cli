@@ -97,6 +97,8 @@ These example frames have screen areas matching the 1320×2868 phone and 2064×2
 
 For badges around rating, review, or feature copy, use the [Koubou laurel layout pack](laurels/README.md). It includes the laurel artwork used in Flex, measured default positioning, individual badge and text offsets, and checked renders for phone, tablet, and landscape artwork.
 
+StoreScreens 4.2 bundles the pack. Run `storescreens laurels --print-template > laurels.yml`, edit the YAML, then run `storescreens laurels laurels.yml --output screenshots/laurels --render`. Koubou 0.21 or later is required for laurel layouts and remains optional for capture.
+
 ## Preview an upload
 
 After reviewing a rendered image, use ASC CLI's dry-run mode with your application's existing version:

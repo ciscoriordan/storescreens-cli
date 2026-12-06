@@ -19,6 +19,7 @@ struct StoreScreensCLI: AsyncParsableCommand {
             ListCommand.self, InitCommand.self, SetupCommand.self,
             PrepareCommand.self, CaptureCommand.self, CollectCommand.self,
             CheckCommand.self, ScreenshotCommand.self, MigrateConfigCommand.self,
+            LaurelsCommand.self,
         ]
     )
 

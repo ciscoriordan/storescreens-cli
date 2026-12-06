@@ -1,7 +1,8 @@
 # Laurel layouts for Koubou
 
-Reuse the laurel artwork from Flex's screenshots with a small YAML file. Koubou
-renders the HTML; StoreScreens' CLI and MCP server continue to handle capture.
+Reuse the laurel artwork from Flex's screenshots with a small YAML file.
+StoreScreens 4.2 bundles the pack and exposes it through `storescreens laurels`.
+Koubou renders the HTML; simulator setup, capture, and MCP work independently.
 The artwork is covered by this repository's MIT license.
 
 Install Koubou and prepare its HTML renderer:
@@ -11,19 +12,21 @@ python3 -m pip install koubou
 kou setup-html
 ```
 
-From this repository, copy `examples/laurels/example.yml` into your app's
-marketing directory and edit its text. Generate and render a preview:
+Generate a starter file from any StoreScreens installation, edit its text and
+optional image path, and render a preview:
 
 ```sh
-python3 examples/laurels/build.py ../MyApp/marketing/laurels.yml \
-  --output ../MyApp/build/laurels-phone --render
-python3 examples/laurels/build.py ../MyApp/marketing/laurels.yml \
-  --size 2064x2752 --output ../MyApp/build/laurels-tablet --render
+storescreens laurels --print-template > laurels.yml
+storescreens laurels laurels.yml --output build/laurels-phone --render
+storescreens laurels laurels.yml --size 2064x2752 --output build/laurels-tablet --render
 ```
 
-The helper requires Python with Koubou's dependencies, including PyYAML and
-Playwright. It was validated with Koubou 0.21.0. Use your mise-managed Python
-when available. No simulator or App Store Connect credentials are needed.
+The laurel workflow requires Koubou 0.21 or later and its HTML renderer. The CLI
+uses Koubou's Python environment, including Homebrew's private environment, so
+you do not need to install the same dependencies in a second Python. Missing
+dependencies produce installation instructions. Printing the starter template
+does not require Koubou. No source checkout, simulator, or App Store Connect
+credentials are needed.
 
 ## Minimal configuration
 
@@ -104,14 +107,15 @@ Koubou writes their measured positions to `laurels.layout.json` beside the PNG.
 Omit `--render` to generate an editable Koubou project without rendering:
 
 ```sh
-python3 examples/laurels/build.py ../MyApp/marketing/laurels.yml \
-  --output ../MyApp/build/laurels-phone
-kou live ../MyApp/build/laurels-phone/koubou.yml
+storescreens laurels laurels.yml --output build/laurels-phone
+kou live build/laurels-phone/koubou.yml
 ```
 
 After changing the source YAML, rerun the helper with the same output directory.
-Koubou's live preview picks up the regenerated HTML and styles. You can also
-customize the template in this layout pack and regenerate the project.
+Koubou's live preview picks up the regenerated HTML and styles. The canonical
+layout sources are in `Sources/storescreens-cli/Resources/Laurels/`, which SwiftPM
+copies into the installed resource bundle. Customize those sources and rebuild
+StoreScreens to change the shared templates.
 
 Use the helper's `--render` for final output. It checks the actual browser
 geometry for text overflow, clipping, and collisions before invoking Koubou.
@@ -125,3 +129,7 @@ Run the regression checks without starting any simulators:
 ```sh
 python3 -m unittest discover -s examples/laurels -p 'test_*.py' -v
 ```
+
+For source-only development, `python3 examples/laurels/build.py` accepts the same
+layout arguments and `--print-template`. It delegates to the bundled source
+directory rather than maintaining a second copy of the layout implementation.

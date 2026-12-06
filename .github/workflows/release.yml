@@ -18,6 +18,15 @@ jobs:
       - run: bash scripts/test-mcp.sh
       - name: Package binaries and test harness
         run: bash scripts/package-release.sh "$RUNNER_TEMP/release"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare Koubou for release verification
+        run: |
+          python -m pip install koubou==0.21.0
+          python -m playwright install chromium
+      - name: Verify packaged laurel workflow
+        run: python scripts/test-laurels-cli.py "$RUNNER_TEMP/release/storescreens-${GITHUB_REF_NAME}-macos.tar.gz"
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

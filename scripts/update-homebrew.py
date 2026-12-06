@@ -32,6 +32,7 @@ formula = f'''class Storescreens < Formula
   test do
     assert_match "{version}", shell_output("#{{bin}}/storescreens --version")
     assert_match "XCTAttachment", shell_output("#{{bin}}/storescreens setup --print-template")
+    assert_match "laurels:", shell_output("#{{bin}}/storescreens laurels --print-template")
   end
 end
 '''

@@ -15,4 +15,5 @@ for release_bundle in "$release_bin/"*.bundle; do
 done
 "$release_stage/storescreens" --version
 "$release_stage/storescreens" setup --print-template > /dev/null
+"$release_stage/storescreens" laurels --print-template > /dev/null
 tar czf "$release_output/storescreens-v${release_version}-macos.tar.gz" -C "$release_stage" .

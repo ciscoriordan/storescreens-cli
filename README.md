@@ -6,6 +6,8 @@
 
 StoreScreens sets up simulators, runs your XCUITest screenshot flows, and collects authentic raw captures across devices, locales, and appearances. It provides a Swift CLI and a capture-only MCP server.
 
+Version 4.2 also includes `storescreens laurels`, which prepares configurable laurel badges and renders them through Koubou. The artwork and templates are bundled with the CLI.
+
 ## Why StoreScreens?
 
 Taking a screenshot is easy. The valuable work is making the whole run repeatable: preparing the right app state, switching devices and languages, waiting for the UI to finish rendering, and checking the results.
@@ -27,7 +29,7 @@ Prebuilt binaries require an Apple silicon Mac with macOS 14 or later. Capture r
 ### mise
 
 ```sh
-mise use -g github:ciscoriordan/storescreens-cli@4.1.1
+mise use -g github:ciscoriordan/storescreens-cli@4.2.0
 storescreens --version
 ```
 
@@ -44,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/ciscoriordan/storescreens-cli/main/
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-The curl installer downloads the latest release into `~/.local/bin`, including the MCP server and XCUITest template resource bundle. Add that directory to your shell's PATH for future sessions, or set `INSTALL_DIR` when running the installer to choose another location.
+The curl installer downloads the latest release into `~/.local/bin`, including the MCP server and the resource bundle with the XCUITest template and laurel layout pack. Add that directory to your shell's PATH for future sessions, or set `INSTALL_DIR` when running the installer to choose another location.
 
 ### Build from source
 
@@ -73,7 +75,7 @@ For a mise-managed installation, use `mise exec -- storescreens-mcp` as the serv
 
 ### Koubou for screenshot rendering
 
-[Koubou](https://github.com/bitomule/Koubou) adds layouts, device frames, captions, and localization to your raw captures. It is optional; use another renderer if you prefer.
+[Koubou](https://github.com/bitomule/Koubou) adds layouts, device frames, captions, and localization to your raw captures. Koubou 0.21 or later is required for `storescreens laurels`. Simulator setup and capture work without it and support other renderers.
 
 ```sh
 brew install bitomule/tap/koubou
@@ -183,6 +185,7 @@ Watch captures use dark appearance, including when `appearances` is omitted. Lig
 | `check` | Check source for capture problems and device assumptions |
 | `screenshot` | Capture a running simulator's current screen |
 | `migrate-config` | Preserve a version 3 configuration and write capture settings |
+| `laurels` | Prepare laurel layouts and optionally render them with Koubou |
 
 Capture flags include `--locale`, `--appearance`, `--only`, `--no-parallel`, `--retries`, `--derived-data-path`, `--result-bundle-dir`, `--skip-check`, and `--verbose`. `--xcresult` collects XCTAttachments instead of filesystem PNGs. `--mode simple` captures an installed launch state after building the app; it does not navigate through screens. It uses Xcode's build settings to locate the actual app, including Release and custom product directories, without selecting a stale Debug build. `--keep-alive` applies to simple capture.
 
@@ -208,7 +211,32 @@ Capture disables Xcode's additional simulator diagnostics collection after faile
 
 ## Handoff to Koubou and ASC CLI
 
-The optional [Koubou laurel layout pack](examples/laurels/README.md) reuses the laurel artwork from Flex's screenshots. A small YAML file supplies badge titles and subtitles; the helper measures text, arranges rows, and provides separate positioning controls for each badge, its branches, and its contents. Checked renders reject clipping and collisions before invoking Koubou. This is a standalone Koubou example; the CLI and MCP server remain capture-only.
+### Laurel layouts
+
+`storescreens laurels` includes the laurel artwork from Flex's screenshots and works from a mise, Homebrew, or curl installation. Generate a starter file, edit its copy and optional image path, then render it:
+
+```sh
+storescreens laurels --print-template > laurels.yml
+storescreens laurels laurels.yml --output screenshots/laurels --render
+```
+
+The layout measures text, fits and centers rows, and adapts to phone, tablet, and landscape canvases. Adjust each badge, its branch size and spacing, and its text independently:
+
+```yaml
+laurels:
+  - title: 5,064 Verbs
+    subtitle: [Spanish conjugations]
+    nudge: {x_pct: -2, y_pct: 0}
+    content_nudge: {x_pct: 0, y_pct: -3}
+    inset_pct: 4
+    branch_scale: 1.05
+```
+
+`nudge` moves the badge; `content_nudge` moves only its text. Values are percentages of the badge's width or height. Checked renders reject clipping and collisions before invoking Koubou and preserve previous PNGs when validation fails. Omit `--render` to prepare an editable Koubou project, or use `--size 2064x2752` to override the canvas. See the [complete layout settings](examples/laurels/README.md).
+
+Koubou 0.21 or later is required for this workflow; run `kou setup-html` after installing it. `--print-template` works without Koubou. Capture and the MCP server remain independent of the rendering tools.
+
+### Captures and uploads
 
 Raw PNGs work with other screenshot renderers and upload tools too. Koubou and ASC CLI are our recommended combination, and the examples below use them.
 
@@ -239,6 +267,8 @@ The MCP `capture` tool accepts `locales`, `appearances`, `only`, `no_parallel`, 
 ```sh
 swift test
 bash scripts/test-mcp.sh
+# Koubou layout regression checks; requires Koubou and its HTML renderer.
+python3 -m unittest discover -s examples/laurels -p 'test_*.py' -v
 # Requires xcodegen and an iOS 27 runtime; creates and removes its own simulator.
 python3 scripts/smoke-capture.py
 # Requires xcodegen plus watchOS and iOS runtimes.
@@ -254,6 +284,8 @@ The simulator smoke test navigates a fixture app, captures two authentic screens
 The Watch smoke test generates watch-only and companion-app fixtures. It checks configuration and harness generation, CLI and MCP capture, pairing, Watch dimensions, attachment collection, partial reruns, and preservation of previous output after a failed test. `--sanity` runs one watch-only capture first. The script removes only its own simulators and retains its artifacts.
 
 The Watch simple-capture smoke test exercises seven locales on both 42 mm and 46 mm Watch simulators, delayed visible content, app exits, and failure preservation. `--sanity` runs one size and locale first. It also checks Release builds and persistent DerivedData. The script creates and removes its own simulator pairs and retains its artifacts.
+
+`python3 scripts/test-laurels-cli.py PATH_TO_RELEASE_ARCHIVE` extracts a release into an isolated directory and verifies bundled resources, a Koubou render, paths with spaces, missing-dependency instructions, and preservation of previous PNGs after a failed layout check. It also accepts the path to an installed `storescreens` executable.
 
 Banner assets are generated from the original app icon in `assets/logo.png` and bundled OFL-licensed IBM Plex Sans fonts. Run `python3 scripts/generate-banner.py` after changing the tagline or artwork; it requires `fonttools[woff]`, `cairosvg`, and the Cairo library. The generator produces the README banner, an SVG source, and the social image.
 
