@@ -155,13 +155,17 @@ class LaurelTests(unittest.TestCase):
         self.assertLess(row["x"] + row["width"], image["x"])
 
     def test_branch_inset_keeps_text_centered(self):
-        page, _, _, _ = self.generate()
-        before = page.locator('.laurel-copy').first.bounding_box()
-        self.fixture["laurels"][0]["inset_pct"] = 15
-        page, report, _, _ = self.generate()
-        self.assertEqual(report["errors"], [])
-        after = page.locator('.laurel-copy').first.bounding_box()
-        self.assertAlmostEqual(before["x"] + before["width"] / 2, after["x"] + after["width"] / 2, delta=.5)
+        for font in ("Georgia", "serif", "Times New Roman"):
+            with self.subTest(font=font):
+                self.fixture["font"] = font
+                self.fixture["laurels"][0]["inset_pct"] = 4
+                page, _, _, _ = self.generate()
+                before = page.locator('.laurel-copy').first.bounding_box()
+                self.fixture["laurels"][0]["inset_pct"] = 15
+                page, report, _, _ = self.generate()
+                self.assertEqual(report["errors"], [])
+                after = page.locator('.laurel-copy').first.bounding_box()
+                self.assertAlmostEqual(before["x"] + before["width"] / 2, after["x"] + after["width"] / 2, delta=.5)
 
     def test_html_in_copy_is_text_and_cannot_break_out_of_settings(self):
         self.fixture["laurels"][0]["title"] = '</script><script>window.injected=true</script>'

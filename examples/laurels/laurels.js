@@ -31,7 +31,7 @@ window.laurelLayoutReady = (async () => {
     const copyGap = item.height * .05;
     const leafGap = item.height * .025;
     const side = branchWidth - inset + leafGap;
-    const badgeWidth = Math.min(cellWidth, Math.max(side * 2 + 1, item.preferredWidth));
+    const badgeWidth = Math.min(cellWidth, Math.max(side * 2 + 1, item.textWidth + side * 2));
     const textWidth = badgeWidth - side * 2;
     node.style.width = `${badgeWidth}px`;
     node.style.height = `${Math.max(item.height, branchHeight)}px`;
@@ -90,15 +90,18 @@ window.laurelLayoutReady = (async () => {
     const subtitleSize = h * .16 * s.subtitle_scale;
     const textWidth = Math.max(preferredTextWidth(s.title, titleSize, '700'),
                               preferredTextWidth(s.subtitle, subtitleSize, '400'));
-    badges.push({id, node, copy, settings: s, height: h, titleSize, subtitleSize,
-                 preferredWidth: textWidth + 2 * (h * s.branch_scale * 450 / 802 - h * s.inset_pct / 100 + h * .025)});
+    // Tightening the branches should not shift the text's grid slot. Reserve extra
+    // width only when opening them outward, which can genuinely require another row.
+    badges.push({id, node, copy, settings: s, height: h, titleSize, subtitleSize, textWidth,
+                 fittingWidth: textWidth + 2 * (h * s.branch_scale * 450 / 802 - h * s.inset_pct / 100 + h * .025),
+                 preferredWidth: textWidth + 2 * (h * s.branch_scale * 450 / 802 - h * Math.min(0, s.inset_pct) / 100 + h * .025)});
   }
   for (const row of document.querySelectorAll('.laurel-row')) {
     const items = badges.filter(item => item.node.parentElement === row);
     if (!items.length) continue;
     const available = row.clientWidth;
     let columns = Math.min(config.max_columns, items.length);
-    while (columns > 1 && items.some(item => item.preferredWidth * .9 > (available - gap * (columns - 1)) / columns)) columns--;
+    while (columns > 1 && items.some(item => item.fittingWidth * .9 > (available - gap * (columns - 1)) / columns)) columns--;
     row.style.width = `${Math.min(available, Math.max(...items.map(item => item.preferredWidth)) * columns + gap * (columns - 1))}px`;
     row.style.gridTemplateColumns = `repeat(${columns * 2}, minmax(0, 1fr))`;
     items.forEach((item, index) => {
