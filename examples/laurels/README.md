@@ -68,8 +68,9 @@ position: above_subtitle
 max_columns: 3
 defaults:
   max_height_pct: 8
+  style: wreath
   branch_height: content
-  color: "#f4ead5"
+  color: white
   inset_pct: 4
 laurels:
   - title: 5,064 Verbs
@@ -78,14 +79,18 @@ laurels:
     content_nudge: {x_pct: 0, y_pct: -3}
     title_scale: 1.1
     subtitle_scale: 0.95
+    texture: gold
   - title: Every Tense
     subtitle: [All moods and forms]
     branch_height: "6%"
+    style: sprig
+    color: gold
 ```
 
 | Setting | Meaning |
 | --- | --- |
 | `position` | `above_title`, `above_subtitle`, or `below_subtitle` (default); can be set globally or per badge |
+| `style` | `flex`, `slender`, `wreath`, or `sprig`. The default is `slender` with `color: gold` and `flex` otherwise |
 | `max_height_pct` | Base badge height and text sizing as a percentage of the canvas height |
 | `nudge.x_pct`, `nudge.y_pct` | Move the entire badge by a percentage of its own width or height |
 | `content_nudge.x_pct`, `content_nudge.y_pct` | Move only the text, in the same badge-relative units |
@@ -93,7 +98,8 @@ laurels:
 | `branch_height` | `content` matches the final title and subtitle stack, a number such as `180` sets pixels, and a quoted percentage such as `"6%"` uses the current canvas height |
 | `branch_scale` | Scale the branches relative to the base badge height when `branch_height` is omitted or `null` |
 | `title_scale`, `subtitle_scale` | Adjust the preferred text sizes independently |
-| `color` | Three- or six-digit hex color for the badge and text |
+| `color` | `white` (default), muted `gold` (`#BB9F5F`), or a three- or six-digit hex color for the branches and lettering |
+| `texture` | `flat` (default) or `gold` for metallic shading and a fine grain on the branches |
 
 Positive x moves right; positive y moves down. Global `padding_pct` defaults to
 5% of the shorter canvas dimension. `gap_pct` defaults to 2% of canvas height.
@@ -107,10 +113,24 @@ base height reserved for the badge and its preferred text size. A badge can use
 `branch_height: null` to restore sizing from `max_height_pct` and `branch_scale`
 when it inherits a height from `defaults`.
 
+`flex` uses the original artwork. `slender` uses staggered, tapered leaves and
+a curved stem. `wreath` uses a rounded branch with broad leaves, and `sprig` uses an open
+silhouette of curved strokes. Styles can share a row and use the same `color`,
+height, and spacing settings. The layout accounts for each style's natural width.
+
+Use `texture: gold` with any style. The finish supplies the branch colors,
+and `color` still sets the lettering. Use `texture: flat` on a badge to override
+a texture inherited from `defaults`.
+
 The title, subtitle, image, and each badge have `data-kou-id` annotations, so
 Koubou writes their measured positions to `laurels.layout.json` beside the PNG.
 
 ## Preview and validation
+
+To regenerate the README's comparison image from this repository's root, run
+`storescreens laurels examples/laurels/styles.yml --output build/laurel-styles --render`.
+Copy `laurels.png` from the generated `rendered/` directory to `assets/laurel-styles.png`
+and to `public/laurel-styles.png` in the website repository.
 
 Omit `--render` to generate an editable Koubou project without rendering:
 

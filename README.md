@@ -29,7 +29,7 @@ Prebuilt binaries require an Apple silicon Mac with macOS 14 or later. Capture r
 ### mise
 
 ```sh
-mise use -g github:ciscoriordan/storescreens-cli@4.2.1
+mise use -g github:ciscoriordan/storescreens-cli@4.3.0
 storescreens --version
 ```
 
@@ -220,7 +220,11 @@ storescreens laurels --print-template > laurels.yml
 storescreens laurels laurels.yml --output screenshots/laurels --render
 ```
 
-The layout measures text, fits and centers rows, and adapts to phone, tablet, and landscape canvases. Adjust each badge, its branch size and spacing, and its text independently:
+StoreScreens 4.3 adds `slender`, `wreath`, and `sprig` to the original `flex` style. White is the default. Use `color: gold` for muted gold on the branches and lettering, or `texture: gold` for a metallic finish on the branches. An explicit `style` overrides the slender branches selected by flat gold. Hex colors also work.
+
+![Six laurel examples rendered with Koubou: Flex, Slender, Wreath, Sprig, muted Gold, and Gold foil](assets/laurel-styles.png)
+
+Set `style`, `color`, and `texture` on each badge or under `defaults`. The layout adapts to phone, tablet, and landscape canvases and fits the text around each style's branch width.
 
 ```yaml
 laurels:
@@ -230,8 +234,11 @@ laurels:
     content_nudge: {x_pct: 0, y_pct: -3}
     inset_pct: 4
     branch_height: content
+    color: gold
   - title: Every Tense
     branch_height: 180
+    style: wreath
+    texture: gold
 ```
 
 In StoreScreens 4.2.1 and later, use `branch_height: content` to match the rendered title and subtitle, including line wraps. Set a number for pixels, or a quoted percentage such as `"6%"` to size the branches relative to the canvas height. Put `branch_height` under `defaults` to share it across badges.

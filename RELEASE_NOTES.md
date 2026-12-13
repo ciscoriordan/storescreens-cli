@@ -1,3 +1,3 @@
-StoreScreens 4.2.1 adds `branch_height` to `storescreens laurels`. Use `content` to match the final title and subtitle after wrapping, a number like `180` for pixels, or a quoted percentage like `"6%"` for a share of the canvas height.
+StoreScreens 4.3.0 adds three laurel styles to `storescreens laurels`. Choose `slender` for tapered leaves, `wreath` for rounded branches, or `sprig` for curved strokes. The original `flex` style remains the default for white badges.
 
-Set the height on a badge or under `defaults`. Existing configurations continue to size branches using `max_height_pct` and `branch_scale`. The starter template and layout guide include the new options.
+Use `color: gold` for a muted gold badge that defaults to slender branches. `texture: gold` adds metallic shading and fine grain to the branches while keeping the lettering in its configured color. Set styles and finishes per badge or under `defaults`, and combine them with the existing height and spacing controls. The README includes a comparison rendered with Koubou.

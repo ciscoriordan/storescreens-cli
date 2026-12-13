@@ -1,0 +1,28 @@
+size: [1440, 640]
+title: Laurel styles
+background: "#182723"
+gap_pct: 6
+max_columns: 3
+defaults:
+  max_height_pct: 28
+  branch_height: 165
+laurels:
+  - title: Flex
+    subtitle: Original
+    style: flex
+  - title: Slender
+    subtitle: Tapered leaves
+    style: slender
+  - title: Wreath
+    subtitle: Rounded branches
+    style: wreath
+  - title: Sprig
+    subtitle: Curved strokes
+    style: sprig
+  - title: Gold
+    subtitle: Flat, muted gold
+    color: gold
+  - title: Gold foil
+    subtitle: Metallic branches
+    style: wreath
+    texture: gold

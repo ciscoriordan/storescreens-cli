@@ -52,15 +52,20 @@ def main():
         assert "brew install bitomule/tap/koubou" in missing.stderr
         settings = yaml.safe_load(template)
         settings["defaults"] = {"branch_height": "content"}
+        settings["laurels"][0]["color"] = "gold"
         settings["laurels"][1]["branch_height"] = "6%"
+        settings["laurels"][1]["style"] = "sprig"
+        settings["laurels"][1]["texture"] = "gold"
         config.write_text(yaml.safe_dump(settings))
         run("laurels", str(config), "--output", "generated artwork", "--render")
         output = project / "generated artwork"
         report = json.loads((output / "layout-check.json").read_text())
         assert not report["errors"]
         first, second = report["badges"]
-        for badge, expected_height in ((first, first["text"]["height"]), (second, 2868 * .06)):
+        for badge, expected_height, aspect in ((first, first["text"]["height"], 190 / 440),
+                                                (second, 2868 * .06, 202 / 322)):
             assert all(math.isclose(branch["height"], expected_height, abs_tol=.1) for branch in badge["branches"])
+            assert all(math.isclose(branch["width"], expected_height * aspect, abs_tol=.1) for branch in badge["branches"])
         image, = (output / "rendered").rglob("laurels.png")
         with Image.open(image) as pixels:
             assert pixels.size == (1320, 2868)

@@ -2,13 +2,16 @@ size: [1320, 2868]
 title: [Practice Spanish., Remember more.]
 subtitle: A little practice, every day.
 background: "#182723"
-color: "#f4ead5"
+color: white
 # Add a raw or already framed image; paths are relative to this file.
 # image: ../../screenshots/framed/home.png
 position: above_subtitle
 # Uncomment to match branch height to each badge's title and subtitle.
 # defaults:
 #   branch_height: content
+#   style: flex  # Also available: slender, wreath, and sprig. Set style on a badge to override.
+#   color: gold  # Muted gold branches and text. Picks slender if style is omitted.
+#   texture: gold  # Metallic branches. Set texture: flat on a badge to override.
 # Set branch_height: 180 on a badge for pixels, or branch_height: "6%" for a share of canvas height.
 laurels:
   - title: 5,064 Verbs

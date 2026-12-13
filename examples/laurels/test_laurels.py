@@ -104,6 +104,74 @@ class LaurelTests(unittest.TestCase):
                         self.assertAlmostEqual(branch["height"], expected, delta=.1)
                         self.assertAlmostEqual(branch["width"], expected * 450 / 802, delta=.1)
 
+    def test_mixed_styles_use_their_own_artwork_and_fit_at_the_requested_height(self):
+        self.fixture["defaults"] = {"style": "slender", "branch_height": "content"}
+        self.fixture["laurels"] = [
+            {"title": "Slender"},
+            {"title": "Wreath", "style": "wreath", "branch_height": 180},
+            {"title": "Sprig", "style": "sprig", "branch_height": "6%"},
+            {"title": "Flex", "style": "flex", "branch_height": "content"},
+        ]
+        page, report, _, _ = self.generate()
+        self.assertEqual(report["errors"], [])
+        expected = [
+            ("laurel-slender.svg", report["badges"][0]["text"]["height"], 190 / 440),
+            ("laurel-wreath.svg", 180, 216 / 400),
+            ("laurel-sprig.svg", 2868 * .06, 202 / 322),
+            ("laurel.svg", report["badges"][3]["text"]["height"], 450 / 802),
+        ]
+        for badge, (asset, height, aspect) in zip(report["badges"], expected, strict=True):
+            branches = page.locator(f'[data-kou-id="{badge["id"]}"] .laurel-branch svg')
+            paths = branches.evaluate_all("nodes => nodes.map(node => node.querySelector('path').getAttribute('d'))")
+            source = (ROOT / asset).read_text()
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(paths[0], paths[1])
+            self.assertIn(paths[0], source)
+            for branch in badge["branches"]:
+                self.assertAlmostEqual(branch["height"], height, delta=.1)
+                self.assertAlmostEqual(branch["width"], height * aspect, delta=.1)
+
+    def test_gold_texture_adds_grain_to_branches_while_leaving_lettering_solid(self):
+        self.fixture.pop("color")
+        self.fixture["defaults"] = {"style": "wreath", "texture": "gold"}
+        self.fixture["laurels"] = [
+            {"title": "Textured"},
+            {"title": "Flat", "texture": "flat", "color": "gold"},
+        ]
+        page, report, _, _ = self.generate()
+        self.assertEqual(report["errors"], [])
+        textured = page.locator('[data-kou-id="laurel-1"]')
+        flat = page.locator('[data-kou-id="laurel-2"]')
+        path = lambda badge: badge.locator('svg path').first
+        title = lambda badge: badge.locator('.laurel-title')
+        css = lambda element, prop: element.evaluate("(node, prop) => getComputedStyle(node)[prop]", prop)
+        self.assertEqual(css(title(textured), "color"), "rgb(255, 255, 255)")
+        self.assertEqual(css(title(flat), "color"), "rgb(187, 159, 95)")
+        self.assertEqual(css(path(flat), "fill"), "rgb(187, 159, 95)")
+        branch = textured.locator('.laurel-branch').first
+        with_grain = Image.open(BytesIO(branch.screenshot())).convert("RGB")
+        page.add_style_tag(content=".laurel-branch svg { filter: none !important; }")
+        without_grain = Image.open(BytesIO(branch.screenshot())).convert("RGB")
+        self.assertIsNotNone(ImageChops.difference(with_grain, without_grain).getbbox())
+        colors = with_grain.getcolors(with_grain.width * with_grain.height)
+        self.assertTrue(any(red > green > blue for _, (red, green, blue) in colors))
+
+    def test_gold_preset_selects_slender_unless_a_style_is_set(self):
+        for inherited in ({"color": "gold"}, {"defaults": {"color": "gold"}}):
+            with self.subTest(inherited=inherited):
+                settings = {**self.fixture, **inherited, "laurels": [
+                    {"title": "Inherited gold"},
+                    {"title": "Gold wreath", "color": "gold", "style": "wreath"},
+                    {"title": "Custom hex", "color": "#BB9F5F"},
+                ]}
+                page, report, _, _ = self.generate(settings)
+                self.assertEqual(report["errors"], [])
+                for badge, aspect in zip(report["badges"], (190 / 440, 216 / 400, 450 / 802), strict=True):
+                    branch = badge["branches"][0]
+                    self.assertAlmostEqual(branch["width"], branch["height"] * aspect, delta=.1)
+                self.assertEqual(page.locator('.laurel-title').first.evaluate(
+                    'node => getComputedStyle(node).color'), 'rgb(187, 159, 95)')
+
     def test_last_badge_is_centered_after_wrapping(self):
         self.fixture["laurels"].append({"title": "Learn Offline", "subtitle": ["Practice anywhere"]})
         page, report, _, _ = self.generate()
@@ -209,6 +277,8 @@ class LaurelTests(unittest.TestCase):
                       {"size": [0, 100]}, {"defaults": {"max_height_pct": float('nan')}},
                       {"defaults": {"branch_height": True}}, {"defaults": {"branch_height": "0%"}},
                       {"defaults": {"branch_height": -1}}, {"defaults": {"branch_height": "auto"}},
+                      {"defaults": {"style": "unknown"}}, {"laurels": [{"title": "Test", "style": ["sprig"]}]},
+                      {"defaults": {"texture": "unknown"}}, {"laurels": [{"title": "Test", "color": "unknown"}]},
                       {"max_columns": 1.5}, {"laurels": [{"title": ""}]}):
             with self.subTest(patch=patch):
                 source = self.root / "invalid.yml"

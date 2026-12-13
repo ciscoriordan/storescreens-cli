@@ -18,14 +18,13 @@ window.laurelLayoutReady = (async () => {
   const errors = [];
   const badges = [];
   const rows = [];
-  const branchAspectRatio = 450 / 802;
   function preferredTextWidth(text, size, weight) {
     measure.font = `${weight} ${size}px ${config.font}`;
     return Math.max(0, ...text.split('\n').map(line => measure.measureText(line).width));
   }
   const px = (element, name, value) => element.style.setProperty(`--${name}`, `${value}px`);
   function badgeSide(item, branchHeight, insetPercent) {
-    const branchWidth = branchHeight * branchAspectRatio;
+    const branchWidth = branchHeight * item.branchAspectRatio;
     const inset = item.height * insetPercent / 100;
     return Math.max(0, branchWidth - inset + item.height * .025);
   }
@@ -62,7 +61,7 @@ window.laurelLayoutReady = (async () => {
     const nodeHeight = Math.max(item.height, branchHeight);
     node.style.width = `${badgeWidth}px`;
     node.style.height = `${nodeHeight}px`;
-    px(node, 'branch-width', branchHeight * branchAspectRatio);
+    px(node, 'branch-width', branchHeight * item.branchAspectRatio);
     px(node, 'branch-height', branchHeight);
     const contentX = badgeWidth * s.content_nudge.x_pct / 100;
     const contentY = nodeHeight * s.content_nudge.y_pct / 100;
@@ -78,12 +77,16 @@ window.laurelLayoutReady = (async () => {
     node.className = 'laurel-badge';
     node.dataset.kouId = id;
     node.dataset.kouRole = 'laurel';
+    node.dataset.texture = s.texture;
     node.style.color = s.color;
+    const artwork = document.getElementById(`laurel-art-${s.style}`).content.firstElementChild;
+    const viewBox = artwork.viewBox.baseVal;
+    const branchAspectRatio = viewBox.width / viewBox.height;
     for (const side of ['left', 'right']) {
       const leaf = document.createElement('span');
       leaf.className = `laurel-branch ${side}`;
       leaf.setAttribute('aria-hidden', 'true');
-      leaf.append(document.querySelector('#laurel-art').content.firstElementChild.cloneNode(true));
+      leaf.append(artwork.cloneNode(true));
       node.append(leaf);
     }
     const copy = document.createElement('div');
@@ -102,7 +105,7 @@ window.laurelLayoutReady = (async () => {
     const subtitleSize = h * .16 * s.subtitle_scale;
     const textWidth = Math.max(preferredTextWidth(s.title, titleSize, '700'),
                               preferredTextWidth(s.subtitle, subtitleSize, '400'));
-    const item = {id, node, copy, settings: s, height: h, titleSize, subtitleSize, textWidth};
+    const item = {id, node, copy, settings: s, height: h, titleSize, subtitleSize, textWidth, branchAspectRatio};
     px(node, 'copy-gap', h * .05);
     setCopySize(item, 1);
     let branchHeight = s.branch_height ?? h * s.branch_scale;

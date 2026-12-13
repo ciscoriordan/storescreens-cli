@@ -6,6 +6,25 @@
   <script src="laurels.js" defer></script>
 </head>
 <body>
+  <svg class="laurel-effects" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="laurel-gold" x1="0%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stop-color="#a78037"/>
+        <stop offset="26%" stop-color="#c9a655"/>
+        <stop offset="48%" stop-color="#f5df9b"/>
+        <stop offset="65%" stop-color="#e3c57b"/>
+        <stop offset="100%" stop-color="#aa813b"/>
+      </linearGradient>
+      <filter id="laurel-gold-grain" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="13"/>
+        <feColorMatrix type="matrix" values="0 0 0 0 1
+                                             0 0 0 0 .93
+                                             0 0 0 0 .70
+                                             .55 .55 .55 0 -.65"/>
+        <feComposite in2="SourceGraphic" operator="atop"/>
+      </filter>
+    </defs>
+  </svg>
   <main>
     <div class="copy-stack">
     <section class="laurel-row" data-position="above_title"></section>
@@ -17,6 +36,6 @@
     @@image@@
   </main>
   <script type="application/json" id="laurel-settings">@@settings@@</script>
-  <template id="laurel-art">@@laurel@@</template>
+  @@branch_templates@@
 </body>
 </html>

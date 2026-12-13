@@ -5,7 +5,8 @@ import Foundation
 final class LaurelsCommandTests: XCTestCase {
     func testBundledPackContainsEveryRuntimeResource() throws {
         let directory = try LaurelsCommand.resourceDirectory()
-        for name in ["build.py", "example.yml", "laurel.svg", "laurels.css", "laurels.js", "template.html"] {
+        for name in ["build.py", "example.yml", "laurel.svg", "laurel-slender.svg", "laurel-wreath.svg",
+                     "laurel-sprig.svg", "laurels.css", "laurels.js", "template.html"] {
             XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent(name).path), name)
         }
     }

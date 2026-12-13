@@ -12,8 +12,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent
 POSITIONS = ("above_title", "above_subtitle", "below_subtitle")
+BRANCH_ARTWORK = {"flex": "laurel.svg", "slender": "laurel-slender.svg",
+                  "wreath": "laurel-wreath.svg", "sprig": "laurel-sprig.svg"}
+COLORS = {"white": "#fff", "gold": "#BB9F5F"}
 BADGE_KEYS = {"title", "subtitle", "color", "position", "max_height_pct", "inset_pct",
-              "nudge", "content_nudge", "title_scale", "subtitle_scale", "branch_scale", "branch_height"}
+              "nudge", "content_nudge", "title_scale", "subtitle_scale", "branch_scale", "branch_height", "style",
+              "texture"}
 
 
 def text(value, name):
@@ -28,6 +32,15 @@ def number(value, name, lower, upper):
     if isinstance(value, bool) or not isinstance(value, (float, int)) or not lower <= value <= upper:
         raise ValueError(f"{name} must be a number from {lower} to {upper}")
     return value
+
+
+def laurel_color(value, name):
+    if isinstance(value, str):
+        if value in COLORS:
+            return COLORS[value]
+        if re.fullmatch(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?", value):
+            return value
+    raise ValueError(f"{name} must be white, gold, or a three- or six-digit hex color")
 
 
 def branch_height(value, canvas_height, name):
@@ -56,7 +69,9 @@ def load_config(path, size=None):
         raise ValueError("size must contain two integer pixel dimensions from 100 to 8192")
     for key in ("title", "subtitle"):
         data[key] = text(data.get(key, ""), key)
-    for key, default in (("background", "#182723"), ("color", "#fff"), ("font", "Georgia")):
+    page_color = data.get("color", "white")
+    data["color"] = laurel_color(page_color, "color")
+    for key, default in (("background", "#182723"), ("font", "Georgia")):
         value = data.get(key, default)
         if not isinstance(value, str) or not value.strip() or any(c in value for c in ';{}<>\\'):
             raise ValueError(f"{key} must be a nonempty CSS color or font family without CSS declarations")
@@ -91,6 +106,16 @@ def load_config(path, size=None):
         badge["position"] = badge.get("position", data["position"])
         if badge["position"] not in POSITIONS:
             raise ValueError(f"laurels[{index}].position is invalid")
+        color = badge.get("color", page_color)
+        badge["color"] = laurel_color(color, f"laurels[{index}].color")
+        style = badge.get("style", "slender" if color == "gold" else "flex")
+        if not isinstance(style, str) or style not in BRANCH_ARTWORK:
+            raise ValueError(f"laurels[{index}].style must be one of {', '.join(BRANCH_ARTWORK)}")
+        badge["style"] = style
+        texture = badge.get("texture", "flat")
+        if texture not in ("flat", "gold"):
+            raise ValueError(f"laurels[{index}].texture must be flat or gold")
+        badge["texture"] = texture
         for key, default, low, high in (("max_height_pct", 8, 2, 40), ("inset_pct", 4, -30, 30),
                                        ("title_scale", 1, .5, 2), ("subtitle_scale", 1, .5, 2),
                                        ("branch_scale", 1, .5, 2)):
@@ -103,10 +128,6 @@ def load_config(path, size=None):
                 raise ValueError(f"{key} accepts x_pct and y_pct")
             badge[key] = {axis: number(nudge.get(axis, 0), f"{key}.{axis}", -100, 100)
                           for axis in ("x_pct", "y_pct")}
-        color = badge.get("color", data["color"])
-        if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?", color):
-            raise ValueError(f"laurels[{index}].color must be a three- or six-digit hex color")
-        badge["color"] = color
         resolved.append(badge)
     data["laurels"] = resolved
     if "image" in data and data["image"] is not None:
@@ -142,7 +163,11 @@ def build(config, output):
     values["title"] = f'<h1 data-kou-id="title">{values["title"]}</h1>' if config["title"] else ""
     values["subtitle"] = f'<p class="subtitle" data-kou-id="subtitle">{values["subtitle"]}</p>' if config["subtitle"] else ""
     values["image"] = image_html
-    values["laurel"] = (ROOT / "laurel.svg").read_text()
+    styles = dict.fromkeys(badge["style"] for badge in config["laurels"])
+    values["branch_templates"] = "\n  ".join(
+        f'<template id="laurel-art-{style}">{(ROOT / BRANCH_ARTWORK[style]).read_text()}</template>'
+        for style in styles
+    )
     values["settings"] = json.dumps({k: v for k, v in config.items() if k != "image"}, ensure_ascii=False).replace("<", "\\u003c")
     html = (ROOT / "template.html").read_text()
     html = re.sub(r"@@(\w+)@@", lambda m: values[m[1]], html)

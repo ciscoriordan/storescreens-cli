@@ -19,6 +19,9 @@ h1 { font-size: var(--headline-size); line-height: 1.08; font-weight: 700; }
 }
 .laurel-branch svg { display: block; width: 100%; height: 100%; }
 .laurel-branch path { fill: currentColor; }
+.laurel-effects { position: absolute; width: 0; height: 0; }
+[data-texture="gold"] .laurel-branch path { fill: url(#laurel-gold); }
+[data-texture="gold"] .laurel-branch svg { filter: url(#laurel-gold-grain); }
 .laurel-branch.left { left: 0; }
 .laurel-branch.right { right: 0; transform: translateY(-50%) scaleX(-1); }
 .laurel-copy {
