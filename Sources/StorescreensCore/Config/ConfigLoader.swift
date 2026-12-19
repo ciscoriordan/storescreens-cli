@@ -28,9 +28,31 @@ package struct ConfigLoader {
                 config.outputDir = String(config.outputDir.dropFirst(2))
             }
             return config
+        } catch let error as DecodingError {
+            throw CLIError.configInvalid(reason: Self.describe(error))
         } catch {
             throw CLIError.configInvalid(reason: error.localizedDescription)
         }
+    }
+
+    /// Where in the file a decoding error is and what is wrong, such as
+    /// "devices.1.display: display must be outer or inner, not 'open'".
+    /// Foundation's own description of a DecodingError names neither.
+    package static func describe(_ error: DecodingError) -> String {
+        let path: [CodingKey]
+        let detail: String
+        switch error {
+        case .dataCorrupted(let context):
+            (path, detail) = (context.codingPath, context.debugDescription)
+        case .typeMismatch(_, let context), .valueNotFound(_, let context):
+            (path, detail) = (context.codingPath, context.debugDescription)
+        case .keyNotFound(let key, let context):
+            (path, detail) = (context.codingPath + [key], context.debugDescription)
+        @unknown default:
+            return error.localizedDescription
+        }
+        let location = path.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+        return location.isEmpty ? detail : "\(location): \(detail)"
     }
 
     package func write(_ config: CaptureConfig, to path: String) throws {
@@ -55,6 +77,21 @@ package struct ConfigLoader {
             if device.companion != nil, let platform = device.platform,
                CapturePlatform(configValue: platform) != .watchOS {
                 throw CLIError.configInvalid(reason: "companion is only supported for watchOS devices")
+            }
+            if device.display != nil, let platform = device.platform,
+               CapturePlatform(configValue: platform) != .iOS {
+                throw CLIError.configInvalid(reason: "display is only for iOS simulators with two built-in displays, such as the iPhone Duo")
+            }
+            // Capture keys its settings, screenshot directory and harness
+            // entry by simulator name, so one simulator can show one display
+            // per run.
+            let displays = Set(config.devices.filter { $0.simulator == device.simulator }.map { $0.display?.rawValue ?? "" })
+            if displays.count > 1 {
+                let suggestion = device.simulator.hasSuffix(" Closed") ? "\(device.simulator) 2" : "\(device.simulator) Closed"
+                throw CLIError.configInvalid(reason: "\(device.simulator) is listed more than once with different display values. "
+                    + "One simulator captures one display per run: create a second one under another name, such as "
+                    + "xcrun simctl create \"\(suggestion)\" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo <runtime> "
+                    + "with a runtime identifier from xcrun simctl list runtimes, and give each entry its own display.")
             }
         }
         guard !config.scheme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

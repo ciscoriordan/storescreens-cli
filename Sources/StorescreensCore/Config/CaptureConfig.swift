@@ -131,6 +131,12 @@ package struct DeviceConfig: Codable, Sendable {
     /// doesn't run on the other and produce a degraded screenshot. When nil,
     /// the device inherits the top-level test_target/test_class behavior.
     package var tests: [String]?
+    /// For a simulator with two built-in displays (the iPhone Duo): `inner`
+    /// opens the device before the app launches, so every screenshot shows
+    /// the inner display; `outer` keeps it closed. When nil the device stays
+    /// the way it boots, closed, unless a test opens it. Needs Xcode 27.3 or
+    /// later and, for `inner`, an iOS 27.3 or later simulator runtime.
+    package var display: DeviceDisplay?
 
     package init(
         simulator: String,
@@ -138,7 +144,8 @@ package struct DeviceConfig: Codable, Sendable {
         platform: String? = nil,
         companion: String? = nil,
         companionScheme: String? = nil,
-        tests: [String]? = nil
+        tests: [String]? = nil,
+        display: DeviceDisplay? = nil
     ) {
         self.simulator = simulator
         self.size = size
@@ -146,6 +153,7 @@ package struct DeviceConfig: Codable, Sendable {
         self.companion = companion
         self.companionScheme = companionScheme
         self.tests = tests
+        self.display = display
     }
 
     package var isMacOS: Bool {
@@ -153,7 +161,7 @@ package struct DeviceConfig: Codable, Sendable {
     }
 
     package enum CodingKeys: String, CodingKey {
-        case simulator, size, platform, companion, tests
+        case simulator, size, platform, companion, tests, display
         case companionScheme = "companion_scheme"
     }
 }

@@ -6,9 +6,10 @@ import UniformTypeIdentifiers
 
 /// Verifies how capture labels a device's screenshots when their pixel size
 /// differs from the device's profile. The iPhone Duo has two displays but its
-/// profile lists one; its screenshots are 1398x2034 folded and 2007x2853 open,
-/// depending on a pose storescreens cannot set. Labeling them by the profile
-/// would file inner-display screenshots under the outer display's name.
+/// profile lists one; its screenshots are 1398x2034 folded and 2007x2853 open.
+/// Without `display:` in the config, a test can open or close it itself.
+/// Labeling them by the profile would file inner-display screenshots under
+/// the outer display's name.
 final class OutputOrganizerLabelTests: XCTestCase {
 
     private let duoOuter = AppStoreScreenSize(width: 1398, height: 2034, productFamily: 1)

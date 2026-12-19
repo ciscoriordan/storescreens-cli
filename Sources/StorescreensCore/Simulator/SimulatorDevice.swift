@@ -21,8 +21,22 @@ package struct SimulatorDevice: Codable, Sendable {
     package let isAvailable: Bool
     package let deviceTypeIdentifier: String
     package let lastBootedAt: String?
+    /// The runtime the device belongs to, such as
+    /// "com.apple.CoreSimulator.SimRuntime.iOS-27-3". simctl reports it as the
+    /// key each device is listed under, not as a field of the device, so
+    /// `SimulatorManager.listAvailableDevices` fills it in; nil elsewhere.
+    package var runtimeIdentifier: String?
 
     package var isBooted: Bool { state == "Booted" }
+
+    /// The (major, minor) version in `runtimeIdentifier`, such as (27, 3).
+    package var runtimeVersion: (major: Int, minor: Int)? {
+        guard let identifier = runtimeIdentifier,
+              let range = identifier.range(of: #"-(\d+)-(\d+)$"#, options: .regularExpression) else { return nil }
+        let parts = identifier[range].split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return (parts[0], parts[1])
+    }
 
     /// Tolerant of the fields simctl omits for a device whose runtime or device
     /// type is no longer installed. Those are exactly the orphans clone cleanup
@@ -36,6 +50,7 @@ package struct SimulatorDevice: Codable, Sendable {
         isAvailable = try container.decodeIfPresent(Bool.self, forKey: .isAvailable) ?? true
         deviceTypeIdentifier = try container.decodeIfPresent(String.self, forKey: .deviceTypeIdentifier) ?? ""
         lastBootedAt = try container.decodeIfPresent(String.self, forKey: .lastBootedAt)
+        runtimeIdentifier = try container.decodeIfPresent(String.self, forKey: .runtimeIdentifier)
     }
 }
 
@@ -103,6 +118,19 @@ package struct ResolvedDevice: Sendable {
     /// `DeviceConfig.resolvedTestSelectors`) as a `-only-testing` arg, taking
     /// precedence over the top-level test_class filter.
     package let tests: [String]?
+    /// The device's built-in displays, the boot display first. Two on the
+    /// iPhone Duo; one, or none when the device type does not list them, on
+    /// every other simulator.
+    package let builtInDisplays: [BuiltInDisplay]
+    /// The display the config asks for (`display:`), or nil to capture
+    /// whichever display the tests leave active, which is the outer one
+    /// unless a test opens the device itself.
+    package let display: DeviceDisplay?
+
+    /// True for the iPhone Duo. Its screenshots are taken with simctl on the
+    /// Mac, because XCTest's own images of its inner display are a pixel short
+    /// in each direction and keep the panel's orientation.
+    package var hasMultipleBuiltInDisplays: Bool { builtInDisplays.count > 1 }
 
     package init(
         simulatorName: String,
@@ -113,7 +141,9 @@ package struct ResolvedDevice: Sendable {
         platform: CapturePlatform? = nil,
         companion: SimulatorDevice? = nil,
         companionScheme: String? = nil,
-        tests: [String]? = nil
+        tests: [String]? = nil,
+        builtInDisplays: [BuiltInDisplay] = [],
+        display: DeviceDisplay? = nil
     ) {
         self.simulatorName = simulatorName
         self.udid = udid
@@ -123,6 +153,13 @@ package struct ResolvedDevice: Sendable {
         self.companion = companion
         self.companionScheme = companionScheme
         self.tests = tests
+        self.builtInDisplays = builtInDisplays
+        self.display = display
+    }
+
+    /// The built-in display the config asks for, or nil when it asks for none.
+    package var requestedBuiltInDisplay: BuiltInDisplay? {
+        display?.builtInDisplay(in: builtInDisplays)
     }
 }
 
@@ -156,21 +193,21 @@ package struct SharedDeviceLabel: Sendable, Equatable {
     /// One-line warning for the UI-test capture log.
     ///
     /// The shared files hold whichever device's capture wrote them last, so
-    /// the warning does not promise which device submit ends up uploading;
-    /// it only says that one set of files survives. Within one App Store
-    /// size class that is why removing the extra devices loses nothing.
+    /// the warning does not promise which device's images are left; it only
+    /// says that one set of files survives. Within one App Store size class
+    /// that is why removing the extra devices loses nothing.
     package var warning: String {
         let names = Self.joinedList(simulatorNames)
         let both = simulatorNames.count == 2 ? "both" : "all"
         let collision = "\(names) are \(both) labeled \"\(label)\", so their UI-test screenshots are saved "
             + "under the same file names and one overwrites the other."
         if sameAppStoreSlot {
-            return collision + " Only the capture that finishes last stays on disk, and submit uploads that one; "
+            return collision + " Only the capture that finishes last stays on disk; "
                 + "they fill the same App Store size class anyway. "
                 + "Remove all but one of them from devices: in the config."
         }
         return collision + " App Store Connect takes them in different size classes, but only one device's files "
-            + "are left, so submit can fill only one of those classes from this run. "
+            + "are left, so this run can fill only one of those classes. "
             + "Capture them in separate runs with different output_dir values, or remove all but one of them from devices: in the config."
     }
 

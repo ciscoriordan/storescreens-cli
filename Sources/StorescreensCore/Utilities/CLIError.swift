@@ -33,6 +33,10 @@ package enum CLIError: LocalizedError {
         cacheDir: String
     )
     case screenshotExtractionFailed(reason: String)
+    /// A device with two built-in displays (the iPhone Duo) produced images
+    /// that are not one of its displays, are black, or show the other display
+    /// than the config asked for. Each entry names one file and its problem.
+    case displayCaptureMismatch(device: String, problems: [String])
     case outputDirectoryNotWritable(path: String)
     case localeSetFailed(reason: String)
     case appearanceSetFailed(reason: String)
@@ -56,11 +60,14 @@ package enum CLIError: LocalizedError {
     /// Why a simulator the config names can be missing on a machine that has
     /// Xcode, for the models where the answer is not obvious. Xcode creates
     /// each model's simulators only for some runtimes, and the iPhone Duo
-    /// simulator ships only with a later Xcode than the other 2026 models.
+    /// simulator ships only with Xcode 27.1 and later, a later Xcode than the
+    /// other 2026 models.
     private static func simulatorNotFoundHint(for name: String) -> String? {
         if name.hasPrefix("iPhone Duo") {
-            return "The iPhone Duo simulator needs Xcode 27.1 beta or later, selected with xcode-select -s "
-                + "or DEVELOPER_DIR, and its iPhone Duo Simulator runtime installed."
+            return "The iPhone Duo simulator needs Xcode 27.1 or later and an iOS 27.1 or later simulator runtime; "
+                + "capturing its inner display needs Xcode 27.3 and an iOS 27.3 or later runtime. If the runtime is installed, "
+                + "create the simulator: xcrun simctl create \"\(name)\" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo <runtime>, "
+                + "with a runtime identifier from xcrun simctl list runtimes, such as com.apple.CoreSimulator.SimRuntime.iOS-27-3."
         }
         if name.hasPrefix("iPhone 17 Pro") {
             return "Xcode creates iPhone 17 Pro and 17 Pro Max simulators only for iOS 26 runtimes. "
@@ -116,6 +123,14 @@ package enum CLIError: LocalizedError {
             return "No .xctestrun file found in \(path). Check your scheme builds for testing."
         case .resultBundleNotFound(let path):
             return "Result bundle not found at \(path)."
+        case .displayCaptureMismatch(let device, let problems):
+            let listed = problems.prefix(5).map { "  - \($0)" }.joined(separator: "\n")
+            let more = problems.count > 5 ? "\n  - and \(problems.count - 5) more" : ""
+            return """
+            \(device) screenshots do not show the display they should; no image from this run was kept:
+            \(listed)\(more)
+            StoreScreens takes iPhone Duo screenshots with simctl, because XCTest's own images of the inner display are one pixel short in each direction and turned sideways. A harness from before StoreScreens 4.4 saves those XCTest images. Print the current one with 'storescreens setup --print-template' and copy its iPhone Duo parts into yours: the deviceSettings and deviceName properties, the harness.json devices lookup and setDisplay() call in setUpWithError, the setDisplay, isHostCaptureServing and requestHostScreenshot methods, and the whole takeScreenshot method. display: inner needs Xcode 27.3 or later and an iOS 27.3 or later simulator runtime.
+            """
         case .noScreenshotsFound(let device):
             return "No screenshots collected for \(device). Possible causes: simulator in bad state (try 'xcrun simctl shutdown all'), tests not saving screenshots, or test crash. Check logs/ for details."
         case .noScreenshotsTestFailures(let device, let total, let failed, let summaries):

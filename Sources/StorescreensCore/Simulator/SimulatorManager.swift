@@ -12,6 +12,9 @@ package actor SimulatorManager {
         package let width: Int
         package let height: Int
         package let productFamily: Int
+        /// Every built-in display, the boot display first
+        /// (`DeviceMapping.builtInDisplays`).
+        package let builtInDisplays: [BuiltInDisplay]
     }
 
     package init() {}
@@ -38,7 +41,8 @@ package actor SimulatorManager {
                 cache[deviceType.identifier] = DeviceScreenInfo(
                     width: profile.width,
                     height: profile.height,
-                    productFamily: profile.productFamily
+                    productFamily: profile.productFamily,
+                    builtInDisplays: DeviceMapping.builtInDisplays(bundlePath: deviceType.bundlePath)
                 )
             }
         }
@@ -88,7 +92,13 @@ package actor SimulatorManager {
 
         let allDevices = filteredRuntimes
             .sorted { $0.key > $1.key } // latest runtimes first
-            .flatMap(\.value)
+            .flatMap { runtime, devices in
+                devices.map { device -> SimulatorDevice in
+                    var device = device
+                    device.runtimeIdentifier = runtime
+                    return device
+                }
+            }
             .filter(\.isAvailable)
 
         // Deduplicate: keep the first (latest runtime) for each device name
@@ -166,6 +176,11 @@ package actor SimulatorManager {
                 if let configured = config.platform, CapturePlatform(configValue: configured) != platform {
                     throw CLIError.configInvalid(reason: "\(config.simulator) is a \(platform.rawValue) simulator, not \(configured)")
                 }
+                let builtInDisplays = profiles[device.deviceTypeIdentifier]?.builtInDisplays ?? []
+                let labelSize = try Self.labelSize(
+                    profileSize: size, builtInDisplays: builtInDisplays, display: config.display,
+                    simulatorName: device.name, runtimeVersion: device.runtimeVersion
+                )
                 var companion: SimulatorDevice?
                 if let name = config.companion {
                     guard platform == .watchOS else {
@@ -181,18 +196,23 @@ package actor SimulatorManager {
                     simulatorName: device.name,
                     udid: device.udid,
                     deviceTypeIdentifier: device.deviceTypeIdentifier,
-                    appStoreSize: size,
+                    appStoreSize: labelSize,
                     isMacOS: false,
                     platform: platform,
                     companion: companion,
                     companionScheme: config.companionScheme,
-                    tests: config.tests
+                    tests: config.tests,
+                    builtInDisplays: builtInDisplays,
+                    display: config.display
                 ))
             }
         }
 
         // Resolve macOS devices (native, no simulator)
         for config in macConfigs {
+            if config.display != nil {
+                throw CLIError.configInvalid(reason: "display is only for simulators with two built-in displays, such as the iPhone Duo; \(config.simulator) is a Mac")
+            }
             let size = Self.macScreenSize(named: config.simulator)
             resolved.append(ResolvedDevice(
                 simulatorName: config.simulator,
@@ -205,6 +225,36 @@ package actor SimulatorManager {
         }
 
         return resolved
+    }
+
+    /// The App Store size a device's screenshots are expected to have: the
+    /// size of the display `display` names, or the profile size when the
+    /// config names none. Throws when `display` is set on a device with one
+    /// built-in display, and when it asks for the iPhone Duo's inner display
+    /// on a runtime older than iOS 27.3, whose test daemon ignores
+    /// `XCUIDevice.hinge` and would leave every screenshot on the outer
+    /// display. Pure, so the rules are testable without a simulator.
+    package static func labelSize(
+        profileSize: AppStoreScreenSize,
+        builtInDisplays: [BuiltInDisplay],
+        display: DeviceDisplay?,
+        simulatorName: String,
+        runtimeVersion: (major: Int, minor: Int)?
+    ) throws -> AppStoreScreenSize {
+        guard let display else { return profileSize }
+        guard let chosen = display.builtInDisplay(in: builtInDisplays) else {
+            throw CLIError.configInvalid(reason: "display: \(display.rawValue) is only for simulators with two built-in displays, "
+                + "such as the iPhone Duo; \(simulatorName) has one. Remove display from its entry.")
+        }
+        if display == .inner, let version = runtimeVersion {
+            let minimum = DeviceDisplay.minimumHingeRuntime
+            if (version.major, version.minor) < (minimum.major, minimum.minor) {
+                throw CLIError.configInvalid(reason: "display: inner opens \(simulatorName) from the UI test, which needs Xcode 27.3 or later "
+                    + "and an iOS \(minimum.major).\(minimum.minor) or later simulator runtime; \(simulatorName) uses iOS \(version.major).\(version.minor). "
+                    + "Install a newer iOS runtime in Xcode's Components settings, or remove display: inner to capture the outer display.")
+            }
+        }
+        return AppStoreScreenSize(width: chosen.width, height: chosen.height, productFamily: profileSize.productFamily)
     }
 
     /// Boot the configured devices without re-pairing a Watch owned by another pair.
@@ -546,37 +596,117 @@ package actor SimulatorManager {
     ///
     /// A device with one built-in display is captured exactly as `simctl`
     /// does by default. A device with more than one (iPhone Duo: the outer
-    /// display and the inner one) needs a choice, because `simctl` picks the
-    /// inner display by default and that one is dark while the phone is
-    /// folded, which is how the simulator boots. Each built-in display is
-    /// captured on its own and the first one that is not blank wins; when
-    /// every one is blank the default capture is kept, as before.
-    package func takeScreenshot(_ udid: String, outputPath: String) async throws {
-        let screens = await integratedScreenIDs(udid)
+    /// display and the inner one) needs a choice: only the display the app is
+    /// on shows anything, the other one is black, and `simctl` refuses to
+    /// pick between them on its own. Each built-in display is captured and
+    /// the first one that is not blank wins. When every one is blank, which
+    /// the iPhone Duo can be for up to a few minutes after it boots, this
+    /// throws instead of saving a black image.
+    package func takeScreenshot(_ udid: String, outputPath: String, in set: DeviceSet = .default) async throws {
+        let screens = await integratedScreenIDs(udid, in: set)
         if screens.count > 1 {
-            let fm = FileManager.default
-            for screen in screens {
-                let candidate = outputPath + ".display-\(screen).png"
-                defer { try? fm.removeItem(atPath: candidate) }
-                let result = try await shell.xcrun(
-                    "simctl", arguments: ["io", udid, "screenshot", "--display=\(screen)", candidate]
-                )
-                guard result.succeeded, !Self.isBlankImage(atPath: candidate) else { continue }
-                try? fm.removeItem(atPath: outputPath)
-                try fm.moveItem(atPath: candidate, toPath: outputPath)
-                return
+            if try await captureFirstLitDisplay(udid, screens: screens, outputPath: outputPath, in: set) == nil {
+                throw CLIError.screenshotFailed(reason: "Every built-in display of the simulator was black. "
+                    + "An iPhone Duo can show only black for up to a few minutes after it boots; try again shortly.")
             }
+            return
         }
-        let result = try await shell.xcrun("simctl", arguments: ["io", udid, "screenshot", outputPath])
+        let result = try await shell.xcrun("simctl", arguments: set.simctlArguments + ["io", udid, "screenshot", outputPath])
         guard result.succeeded else {
             throw CLIError.screenshotFailed(reason: result.stderr)
         }
     }
 
+    /// Captures `screens` in order and moves the first image that is not
+    /// black to `outputPath`. Returns its screen ID, or nil when every
+    /// display was black or could not be captured.
+    private func captureFirstLitDisplay(
+        _ udid: String, screens: [String], outputPath: String, in set: DeviceSet
+    ) async throws -> String? {
+        let fm = FileManager.default
+        for screen in screens {
+            let candidate = outputPath + ".display-\(screen).png"
+            defer { try? fm.removeItem(atPath: candidate) }
+            let result = try await shell.xcrun(
+                "simctl", arguments: set.simctlArguments + ["io", udid, "screenshot", "--display=\(screen)", candidate],
+                timeout: .seconds(30)
+            )
+            guard result.succeeded, !Self.isBlankImage(atPath: candidate) else { continue }
+            try? fm.removeItem(atPath: outputPath)
+            try fm.moveItem(atPath: candidate, toPath: outputPath)
+            return screen
+        }
+        return nil
+    }
+
+    /// Screenshot for a UI test running on a device with two built-in
+    /// displays (`HostScreenshotService`). XCTest's own screenshots of the
+    /// iPhone Duo's inner display come out 2006x2852 instead of 2007x2853 and
+    /// keep the panel's orientation, so a screenshot taken with them is
+    /// neither the size App Store Connect requires nor upright; `simctl`
+    /// returns the whole display the way it is shown.
+    ///
+    /// Captures `expected` when it is given, otherwise whichever built-in
+    /// display is lit, and retries until the image is not black and has the
+    /// expected size, for at most `timeout`. Returns nil on success and the
+    /// reason otherwise; the PNG is moved to `outputPath` only on success.
+    package func captureBuiltInDisplay(
+        _ udid: String,
+        in set: DeviceSet,
+        expected: BuiltInDisplay?,
+        outputPath: String,
+        timeout: Duration = .seconds(120)
+    ) async -> String? {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        var lastProblem = "the simulator could not be captured"
+        repeat {
+            if Task.isCancelled { return "capture was stopped" }
+            let screens: [String]
+            if let expected { screens = ["\(expected.screenID)"] } else { screens = await integratedScreenIDs(udid, in: set) }
+            let candidate = outputPath + ".host-capture.png"
+            if !screens.isEmpty,
+               let _ = try? await captureFirstLitDisplay(udid, screens: screens, outputPath: candidate, in: set) {
+                if let expected, let pixels = OutputOrganizer.pixelSize(ofImageAt: candidate),
+                   !expected.matches(pixelWidth: pixels.width, pixelHeight: pixels.height) {
+                    lastProblem = "screen \(expected.screenID) was \(pixels.width)x\(pixels.height), not \(expected.width)x\(expected.height)"
+                } else {
+                    do {
+                        try? FileManager.default.removeItem(atPath: outputPath)
+                        try FileManager.default.moveItem(atPath: candidate, toPath: outputPath)
+                        return nil
+                    } catch {
+                        return "could not save \(outputPath): \(error.localizedDescription)"
+                    }
+                }
+            } else {
+                lastProblem = expected.map { "screen \($0.screenID) stayed black" }
+                    ?? "every built-in display stayed black"
+            }
+            try? FileManager.default.removeItem(atPath: candidate)
+            try? await Task.sleep(for: .seconds(1))
+        } while clock.now < deadline
+        return lastProblem + " (an iPhone Duo can show only black for up to a few minutes after it boots)"
+    }
+
+    /// The set that holds the device with `udid`: the default set for a
+    /// device the config names, the XCTest set for one of xcodebuild's
+    /// clones. Nil when neither has it.
+    package nonisolated static func deviceSet(containing udid: String) -> DeviceSet? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        if FileManager.default.fileExists(atPath: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices/\(udid)").path) {
+            return .default
+        }
+        if let path = DeviceSet.xctest.path, FileManager.default.fileExists(atPath: (path as NSString).appendingPathComponent(udid)) {
+            return .xctest
+        }
+        return nil
+    }
+
     /// Screen IDs of the device's built-in displays, in `simctl io enumerate`
     /// order. Empty when the device can't be enumerated.
-    private func integratedScreenIDs(_ udid: String) async -> [String] {
-        guard let result = try? await shell.xcrun("simctl", arguments: ["io", udid, "enumerate"]),
+    private func integratedScreenIDs(_ udid: String, in set: DeviceSet = .default) async -> [String] {
+        guard let result = try? await shell.xcrun("simctl", arguments: set.simctlArguments + ["io", udid, "enumerate"], timeout: .seconds(30)),
               result.succeeded else { return [] }
         return Self.integratedScreenIDs(fromEnumerateOutput: result.stdout)
     }

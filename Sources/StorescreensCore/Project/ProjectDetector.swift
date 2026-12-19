@@ -196,6 +196,18 @@ package struct ProjectDetector {
             ))
         }
 
+        // The iPhone Duo has its own class, which App Store Connect requires
+        // from April 2027 for apps built with the iOS 27.1 SDK or later and
+        // does not fill by scaling another size.
+        if !iPhoneDisplayTypes.contains(DefaultDevicePicker.duoDisplayType) && (has69 || has65) {
+            gaps.append(SizeCoverageGap(
+                severity: .warning,
+                message: "No iPhone Duo simulator. App Store Connect requires iPhone Duo screenshots from April 2027 " +
+                    "for apps built with the iOS 27.1 SDK or later. Install an iOS 27.3 or later simulator runtime " +
+                    "in Xcode's Components settings; it creates an iPhone Duo that capture can also open for its inner display."
+            ))
+        }
+
         let hasAnyIPad = availableNames.contains(where: { $0.hasPrefix("iPad") })
         if hasAnyIPad {
             let hasLargeIPad = availableNames.contains("iPad Pro 13\"") ||

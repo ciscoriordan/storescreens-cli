@@ -34,6 +34,19 @@ final class ScreenshotTests: XCTestCase {
 
     private var app: XCUIApplication!
     private var captureSettings: [String: Any] = [:]
+    /// This simulator's entry in StoreScreens' settings. Present only on a
+    /// device with two built-in displays, such as the iPhone Duo.
+    private var deviceSettings: [String: Any] = [:]
+
+    /// The configured simulator's name. xcodebuild runs the tests on a
+    /// "Clone N of <name>" copy, so that prefix is removed.
+    private var deviceName: String {
+        var name = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? (captureSettings["mac_device_name"] as? String) ?? "Unknown"
+        if let range = name.range(of: #"^Clone \d+ of "#, options: .regularExpression) {
+            name = String(name[range.upperBound...])
+        }
+        return name
+    }
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -43,12 +56,18 @@ final class ScreenshotTests: XCTestCase {
         let settings = (try? Data(contentsOf: URL(fileURLWithPath: settingsPath)))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         captureSettings = settings
+        deviceSettings = (settings["devices"] as? [String: Any])?[deviceName] as? [String: Any] ?? [:]
         app.launchArguments = settings["launch_arguments"] as? [String] ?? ["--uitesting"]
         if let locale = settings["locale"] as? String, !locale.isEmpty {
             let parts = locale.split(separator: "-")
             let hasScript = parts.count > 1 && parts[1].count == 4
             let language = hasScript ? parts.prefix(2).joined(separator: "-") : String(parts[0])
             app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale.replacingOccurrences(of: "-", with: "_")]
+        }
+        // iPhone Duo with display: inner or outer in storescreens.yml: open or
+        // close it before the app launches, so the app starts on that display.
+        if deviceSettings["display"] != nil {
+            setDisplay()
         }
         app.launch()
 
@@ -79,6 +98,77 @@ final class ScreenshotTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Opens or closes a foldable simulator for the display StoreScreens was
+    /// asked to capture, then waits until that display is the active one.
+    /// XCUIDevice.hinge is new in Xcode 27.3, so it is reached by name: the
+    /// harness still compiles with older Xcode versions. Without it, the
+    /// outer display still works (the iPhone Duo boots closed) and the inner
+    /// one fails here with an explanation. Only iOS 27.3 and later simulator
+    /// runtimes carry out the hinge change; earlier ones ignore it, which the
+    /// wait below reports.
+    private func setDisplay() {
+        let display = deviceSettings["display"] as? String ?? "outer"
+        #if os(iOS)
+        let device = XCUIDevice.shared
+        if device.responds(to: NSSelectorFromString("hinge")),
+           let hinge = device.value(forKey: "hinge") as? NSObject {
+            hinge.setValue(deviceSettings["hinge_angle"] as? Double ?? (display == "inner" ? Double.pi : 0), forKey: "angle")
+        } else if display == "inner" {
+            XCTFail("\(deviceName) has no hinge that XCTest can move. display: inner needs Xcode 27.3 or later and a foldable simulator such as the iPhone Duo.")
+            return
+        }
+
+        guard let size = deviceSettings["display_size"] as? [Int], size.count == 2 else { return }
+        let expectedShort = CGFloat(min(size[0], size[1])), expectedLong = CGFloat(max(size[0], size[1]))
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            let image = XCUIScreen.main.screenshot().image
+            let width = image.size.width * image.scale, height = image.size.height * image.scale
+            // XCTest's image of the inner display is a pixel short in each direction.
+            if abs(min(width, height) - expectedShort) <= 2 && abs(max(width, height) - expectedLong) <= 2 { return }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTFail("\(deviceName) did not switch to its \(display) display within 30 seconds. Moving the hinge from a UI test needs Xcode 27.3 or later and an iOS 27.3 or later simulator runtime.")
+        #endif
+    }
+
+    /// True while a StoreScreens capture is answering screenshot requests for
+    /// this device: it refreshes the marker's modification date every second.
+    private func isHostCaptureServing(in deviceDir: String) -> Bool {
+        let marker = (deviceDir as NSString).appendingPathComponent(".storescreens-host-capture")
+        guard let refreshed = (try? FileManager.default.attributesOfItem(atPath: marker))?[.modificationDate] as? Date else { return false }
+        return Date().timeIntervalSince(refreshed) < 10
+    }
+
+    /// Has StoreScreens save this screenshot with simctl on the Mac and waits
+    /// for it. XCTest's own images of the iPhone Duo's inner display are a
+    /// pixel short in each direction and keep the panel's orientation.
+    /// Returns the saved file, or nil after failing the test.
+    private func requestHostScreenshot(named name: String, in deviceDir: String) -> String? {
+        let png = (deviceDir as NSString).appendingPathComponent("\(name).png")
+        let failure = (deviceDir as NSString).appendingPathComponent("\(name).failed")
+        let request = (deviceDir as NSString).appendingPathComponent("\(name).request")
+        try? FileManager.default.removeItem(atPath: png)
+        try? FileManager.default.removeItem(atPath: failure)
+        let udid = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? ""
+        guard let body = try? JSONSerialization.data(withJSONObject: ["udid": udid]),
+              (try? body.write(to: URL(fileURLWithPath: request), options: .atomic)) != nil else {
+            XCTFail("Could not ask StoreScreens for screenshot \(name)")
+            return nil
+        }
+        let deadline = Date().addingTimeInterval(180)
+        while Date() < deadline {
+            if FileManager.default.fileExists(atPath: png) { return png }
+            if let reason = try? String(contentsOfFile: failure, encoding: .utf8) {
+                XCTFail("StoreScreens could not capture \(name): \(reason)")
+                return nil
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTFail("StoreScreens did not capture \(name) from the simulator within 3 minutes.")
+        return nil
+    }
 
     /// Check if a screenshot should be captured based on the --only filter.
     /// Returns true if no filter file exists (capture all) or if the name matches any filter prefix.
@@ -114,6 +204,33 @@ final class ScreenshotTests: XCTestCase {
             return
         }
         print("[📸] \(name)")
+
+        // The storescreens cache dir for filesystem-based capture
+        let hostHome = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
+            ?? ProcessInfo.processInfo.environment["HOME"]
+            ?? NSHomeDirectory()
+        let breadcrumb = (hostHome as NSString).appendingPathComponent(".storescreens-cache-dir")
+        let cacheDir = try? String(contentsOfFile: breadcrumb, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // Keyed by the configured simulator name, not the clone's.
+        let deviceDir = cacheDir.map { ($0 as NSString).appendingPathComponent(deviceName) }
+        if let deviceDir {
+            try? FileManager.default.createDirectory(atPath: deviceDir, withIntermediateDirectories: true)
+        }
+
+        // iPhone Duo: StoreScreens saves the PNG, and the .xcresult keeps that
+        // file. Only while a capture is answering, which refreshes the marker
+        // file every second, so running the tests from Xcode, even after an
+        // interrupted capture, saves XCTest's own screenshot instead of waiting.
+        if deviceSettings["host_capture"] as? Bool == true, let deviceDir, isHostCaptureServing(in: deviceDir) {
+            guard let saved = requestHostScreenshot(named: name, in: deviceDir) else { return }
+            let attachment = XCTAttachment(contentsOfFile: URL(fileURLWithPath: saved))
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            return
+        }
+
         let screenshot = XCUIScreen.main.screenshot()
 
         // 1. XCTAttachment (stored in .xcresult as backup)
@@ -123,22 +240,7 @@ final class ScreenshotTests: XCTestCase {
         add(attachment)
 
         // 2. Write PNG to storescreens cache dir for filesystem-based capture
-        let hostHome = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"]
-            ?? ProcessInfo.processInfo.environment["HOME"]
-            ?? NSHomeDirectory()
-        let breadcrumb = (hostHome as NSString).appendingPathComponent(".storescreens-cache-dir")
-        guard let cacheDir = try? String(contentsOfFile: breadcrumb, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-
-        // Strip "Clone N of " prefix - xcodebuild creates clones for parallel test runs,
-        // but storescreens-cli expects the original simulator name as the directory key.
-        var deviceName = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? (captureSettings["mac_device_name"] as? String) ?? "Unknown"
-        if let range = deviceName.range(of: #"^Clone \d+ of "#, options: .regularExpression) {
-            deviceName = String(deviceName[range.upperBound...])
-        }
-        let deviceDir = (cacheDir as NSString).appendingPathComponent(deviceName)
-        try? FileManager.default.createDirectory(atPath: deviceDir, withIntermediateDirectories: true)
-
+        guard let deviceDir else { return }
         let filePath = (deviceDir as NSString).appendingPathComponent("\(name).png")
         try? screenshot.pngRepresentation.write(to: URL(fileURLWithPath: filePath))
     }

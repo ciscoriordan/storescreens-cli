@@ -205,7 +205,9 @@ struct StorescreensMCP {
             name: "list_simulators",
             description: """
             List available iOS simulators, and watchOS simulators when include_watch is true. \
-            Grouped by App Store slot. Use these names in the devices section of storescreens.yml.
+            Grouped by App Store slot. Use these names in the devices section of storescreens.yml. \
+            An iPhone Duo also lists its two displays; set display: inner on its device entry to \
+            capture the inner one.
             """,
             inputSchema: .object([
                 "type": .string("object"),
@@ -303,7 +305,7 @@ struct StorescreensMCP {
                     "workspace": .object(["type": .string("string"), "description": .string(".xcworkspace path")]),
                     "devices": .object([
                         "type": .string("array"),
-                        "description": .string("Array of device objects with simulator, optional platform (iOS, watchOS, macOS), companion (an iPhone simulator for watchOS), companion_scheme (its iOS app scheme), and tests (per-device test selectors). Replaces the existing devices list."),
+                        "description": .string("Array of device objects with simulator, optional platform (iOS, watchOS, macOS), companion (an iPhone simulator for watchOS), companion_scheme (its iOS app scheme), tests (per-device test selectors), and display (outer or inner, for the iPhone Duo; inner needs Xcode 27.3 and an iOS 27.3 or later runtime). Replaces the existing devices list."),
                     ]),
                     "output_dir": .object(["type": .string("string"), "description": .string("Output directory")]),
                     "test_target": .object(["type": .string("string"), "description": .string("UI test target name")]),
@@ -774,14 +776,21 @@ struct StorescreensMCP {
             let name: String
             let appStoreSize: String
             let udid: String
+            /// Both display labels on a device with two (the iPhone Duo).
+            let displays: [String]?
         }
 
         // Group by App Store size, with Watch devices explicitly requested.
+        let profiles = (try? await manager.loadDeviceTypeProfiles()) ?? [:]
         var bySize: [String: [DeviceOutput]] = [:]
         for device in devices where device.isAvailable {
             guard let size = try? await manager.appStoreSize(for: device),
                   size.isIPhone || size.isIPad || (includeWatch && size.isAppleWatch) else { continue }
-            let entry = DeviceOutput(name: device.name, appStoreSize: size.displayName, udid: device.udid)
+            let builtIn = profiles[device.deviceTypeIdentifier]?.builtInDisplays ?? []
+            let displays = builtIn.count > 1 ? builtIn.map {
+                AppStoreScreenSize(width: $0.width, height: $0.height, productFamily: size.productFamily).displayName
+            } : nil
+            let entry = DeviceOutput(name: device.name, appStoreSize: size.displayName, udid: device.udid, displays: displays)
             bySize[size.displayName, default: []].append(entry)
         }
 
@@ -948,8 +957,13 @@ struct StorescreensMCP {
                     platform: object["platform"]?.stringValue,
                     companion: object["companion"]?.stringValue,
                     companionScheme: object["companion_scheme"]?.stringValue,
-                    tests: object["tests"]?.arrayValue?.compactMap { $0.stringValue }
+                    tests: object["tests"]?.arrayValue?.compactMap { $0.stringValue },
+                    display: object["display"]?.stringValue.flatMap { DeviceDisplay(rawValue: $0.lowercased()) }
                 )
+            }
+            if let bad = devArray.compactMap({ $0.objectValue?["display"]?.stringValue })
+                .first(where: { DeviceDisplay(rawValue: $0.lowercased()) == nil }) {
+                throw CLIError.configInvalid(reason: "display must be outer or inner, not '\(bad)'")
             }
         }
         if let appArray = args["appearances"]?.arrayValue {

@@ -30,9 +30,19 @@ struct ListCommand: AsyncParsableCommand {
         for device in devices {
             sizeMap[device.udid] = try await manager.appStoreSize(for: device)
         }
+        // Labels of both displays for a device with two (the iPhone Duo).
+        let profiles = try await manager.loadDeviceTypeProfiles()
+        var displayLabels: [String: [String]] = [:]
+        for device in devices {
+            guard let size = sizeMap[device.udid],
+                  let displays = profiles[device.deviceTypeIdentifier]?.builtInDisplays, displays.count > 1 else { continue }
+            displayLabels[device.udid] = displays.map {
+                AppStoreScreenSize(width: $0.width, height: $0.height, productFamily: size.productFamily).displayName
+            }
+        }
 
         if json {
-            try printJSON(devices, sizeMap: sizeMap)
+            try printJSON(devices, sizeMap: sizeMap, displayLabels: displayLabels)
             return
         }
 
@@ -64,7 +74,8 @@ struct ListCommand: AsyncParsableCommand {
 
         for device in filtered {
             let size = sizeMap[device.udid]
-            let sizeStr = size?.displayName ?? "-"
+            let sizeStr = displayLabels[device.udid].map { $0.joined(separator: ", ") + " (display: outer or inner)" }
+                ?? size?.displayName ?? "-"
             let stateStr = device.isBooted ? "Booted" : "Shutdown"
             let line = String(format: "  %-\(nameWidth)@  %-\(stateWidth)@  %@",
                               device.name as NSString, stateStr as NSString, sizeStr as NSString)
@@ -97,13 +108,22 @@ struct ListCommand: AsyncParsableCommand {
         }
     }
 
-    private func printJSON(_ devices: [SimulatorDevice], sizeMap: [String: AppStoreScreenSize]) throws {
+    private func printJSON(
+        _ devices: [SimulatorDevice],
+        sizeMap: [String: AppStoreScreenSize],
+        displayLabels: [String: [String]]
+    ) throws {
         struct DeviceEntry: Encodable {
             let name: String
             let udid: String
             let state: String
             let deviceTypeIdentifier: String
+            let runtime: String?
             let appStoreSize: String?
+            /// App Store Connect's screenshotDisplayType, e.g. APP_IPHONE_DUO.
+            let screenshotDisplayType: String?
+            /// Both labels on a device with two built-in displays, outer first.
+            let displays: [String]?
         }
 
         let entries = devices.map { device in
@@ -112,7 +132,10 @@ struct ListCommand: AsyncParsableCommand {
                 udid: device.udid,
                 state: device.state,
                 deviceTypeIdentifier: device.deviceTypeIdentifier,
-                appStoreSize: sizeMap[device.udid]?.displayName
+                runtime: device.runtimeIdentifier,
+                appStoreSize: sizeMap[device.udid]?.displayName,
+                screenshotDisplayType: sizeMap[device.udid]?.screenshotDisplayType,
+                displays: displayLabels[device.udid]
             )
         }
 

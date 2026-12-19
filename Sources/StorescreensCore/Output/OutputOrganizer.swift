@@ -44,7 +44,9 @@ package struct OutputOrganizer {
     /// A device with two displays reports only one of them in its profile
     /// (`DeviceMapping.mainDisplay`), but its screenshots show whichever
     /// display is active: the iPhone Duo produces 1398x2034 PNGs when folded
-    /// and 2007x2853 when open, and storescreens cannot set the pose. So when
+    /// and 2007x2853 when open. `display:` in the config picks one
+    /// (`SimulatorManager.labelSize`), but without it a test can open or close
+    /// the device itself. So when
     /// the captured image's size, ignoring orientation, differs from the
     /// profile's and is a size storescreens knows by name, the screenshot is
     /// labeled with the image's own size (in portrait, as profiles are).

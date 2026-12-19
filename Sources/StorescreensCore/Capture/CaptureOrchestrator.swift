@@ -265,7 +265,8 @@ package struct CaptureOrchestrator: Sendable {
         // 1. Resolve devices
         await eventHandler(.phase("Resolving devices..."))
         for device in resolvedDevices {
-            await eventHandler(.deviceLog(device: device.simulatorName, message: "\(device.simulatorName) -> \(device.appStoreSize.displayName)"))
+            let display = device.display.map { " (display: \($0.rawValue))" } ?? ""
+            await eventHandler(.deviceLog(device: device.simulatorName, message: "\(device.simulatorName)\(display) -> \(device.appStoreSize.displayName)"))
         }
         // UI-test captures name each file <label>_<testName>.png, so devices
         // that share a label write the same files; warn, don't fail.
@@ -379,7 +380,7 @@ package struct CaptureOrchestrator: Sendable {
                                 await eventHandler(.deviceLog(device: devName, message: msg))
                             }
                             let captures = try await runDeviceAppearance(
-                                device: device, logLine: logLine,
+                                device: device, allDevices: resolvedDevices, logLine: logLine,
                                 appearance: currentAppearance, effectiveAppearance: currentAppearance,
                                 locale: currentLocale, testLanguage: testLanguage, testRegion: testRegion,
                                 tempDir: tempDir, config: config, derivedDataPath: derivedData,
@@ -423,6 +424,7 @@ package struct CaptureOrchestrator: Sendable {
                                     if selected?.isEmpty == true { continue }
                                     let captures = try await self.runDeviceAppearance(
                                         device: device,
+                                        allDevices: resolvedDevices,
                                         logLine: logLine,
                                         appearance: currentAppearance, effectiveAppearance: currentAppearance,
                                         locale: currentLocale, testLanguage: testLanguage, testRegion: testRegion,
@@ -516,6 +518,7 @@ package struct CaptureOrchestrator: Sendable {
 
     private func runDeviceAppearance(
         device: ResolvedDevice,
+        allDevices: [ResolvedDevice],
         logLine: @escaping @Sendable (String) async -> Void,
         appearance: String,
         effectiveAppearance: String?,
@@ -552,6 +555,10 @@ package struct CaptureOrchestrator: Sendable {
             "mac_device_name": config.devices.first(where: { $0.isMacOS })?.simulator ?? "Mac 2560x1600",
         ]
         if let locale { harnessSettings["locale"] = locale }
+        // Keyed by simulator name and the same for every device of the run, so
+        // devices capturing in parallel never overwrite each other's entry.
+        let deviceSettings = Self.harnessDeviceSettings(for: allDevices)
+        if !deviceSettings.isEmpty { harnessSettings["devices"] = deviceSettings }
         let harnessData = try JSONSerialization.data(withJSONObject: harnessSettings, options: [.sortedKeys])
         try harnessData.write(to: Self.homeFilterCacheDir.appendingPathComponent("harness.json"), options: .atomic)
 
@@ -689,6 +696,10 @@ package struct CaptureOrchestrator: Sendable {
             manager: simulatorManager,
             log: logLine
         ) {
+            // The harness asks for each iPhone Duo screenshot instead of saving
+            // XCTest's own (see HostScreenshotService). Answered during each
+            // xcodebuild run, and only then.
+            let hostScreenshots = HostScreenshotService()
             // If warmupRun is enabled, run the test once as a warmup (discard screenshots),
             // then run again for real captures.
             if config.warmupRun == true {
@@ -697,21 +708,25 @@ package struct CaptureOrchestrator: Sendable {
                     try? await simulatorManager.settleClones(for: device)
                 }
                 try? FileManager.default.removeItem(atPath: resultPath)
-                _ = try? await buildRunner.test(
-                    project: config.project,
-                    workspace: config.workspace,
-                    scheme: config.scheme,
-                    destinationUDID: device.udid,
-                    derivedDataPath: derivedDataPath,
-                    resultBundlePath: resultPath,
-                    testTarget: testTarget,
-                    testClass: testClass,
-                    testSelectors: testSelectors,
-                    testLanguage: testLanguage,
-                    testRegion: testRegion,
-                    platform: device.platform,
-                    liveLineHandler: liveHandler
-                )
+                _ = try? await hostScreenshots.serving(
+                    device: device, directory: deviceScreenshotsDir, manager: simulatorManager, log: logLine
+                ) {
+                    try await buildRunner.test(
+                        project: config.project,
+                        workspace: config.workspace,
+                        scheme: config.scheme,
+                        destinationUDID: device.udid,
+                        derivedDataPath: derivedDataPath,
+                        resultBundlePath: resultPath,
+                        testTarget: testTarget,
+                        testClass: testClass,
+                        testSelectors: testSelectors,
+                        testLanguage: testLanguage,
+                        testRegion: testRegion,
+                        platform: device.platform,
+                        liveLineHandler: liveHandler
+                    )
+                }
                 // Discard warmup screenshots so the real run starts with a clean slate
                 try? FileManager.default.removeItem(at: deviceScreenshotsDir)
                 try? FileManager.default.createDirectory(at: deviceScreenshotsDir, withIntermediateDirectories: true)
@@ -735,21 +750,25 @@ package struct CaptureOrchestrator: Sendable {
                 // Never carry images from a failed attempt into a later retry.
                 try? FileManager.default.removeItem(at: deviceScreenshotsDir)
                 try FileManager.default.createDirectory(at: deviceScreenshotsDir, withIntermediateDirectories: true)
-                _ = try await buildRunner.test(
-                    project: config.project,
-                    workspace: config.workspace,
-                    scheme: config.scheme,
-                    destinationUDID: device.udid,
-                    derivedDataPath: derivedDataPath,
-                    resultBundlePath: resultPath,
-                    testTarget: testTarget,
-                    testClass: testClass,
-                    testSelectors: testSelectors,
-                    testLanguage: testLanguage,
-                    testRegion: testRegion,
-                    platform: device.platform,
-                    liveLineHandler: liveHandler
-                )
+                _ = try await hostScreenshots.serving(
+                    device: device, directory: deviceScreenshotsDir, manager: simulatorManager, log: logLine
+                ) {
+                    try await buildRunner.test(
+                        project: config.project,
+                        workspace: config.workspace,
+                        scheme: config.scheme,
+                        destinationUDID: device.udid,
+                        derivedDataPath: derivedDataPath,
+                        resultBundlePath: resultPath,
+                        testTarget: testTarget,
+                        testClass: testClass,
+                        testSelectors: testSelectors,
+                        testLanguage: testLanguage,
+                        testRegion: testRegion,
+                        platform: device.platform,
+                        liveLineHandler: liveHandler
+                    )
+                }
             }
         }
 
@@ -884,6 +903,22 @@ package struct CaptureOrchestrator: Sendable {
                 await logLine(note)
             }
         }
+        // An iPhone Duo screenshot that is not a whole built-in display, is
+        // black, or shows the other display would be mislabeled or useless.
+        // Throwing here discards the staged run and keeps the previous output.
+        if device.hasMultipleBuiltInDisplays {
+            let files = groups.flatMap { group in
+                group.screenshots.map { shot -> (name: String, width: Int, height: Int, isBlank: Bool) in
+                    let path = (outputDir as NSString).appendingPathComponent(shot.filename)
+                    let pixels = OutputOrganizer.pixelSize(ofImageAt: path) ?? (0, 0)
+                    return (shot.filename, pixels.width, pixels.height, SimulatorManager.isBlankImage(atPath: path))
+                }
+            }
+            let problems = HostScreenshotService.problems(in: files, device: device)
+            if !problems.isEmpty {
+                throw CLIError.displayCaptureMismatch(device: device.simulatorName, problems: problems)
+            }
+        }
         await logLine("✓ \(groups.screenshotCount) screenshots")
 
         // Fail loudly if no screenshots were collected. Pick the error variant that
@@ -927,6 +962,26 @@ package struct CaptureOrchestrator: Sendable {
                 screenshots: group.screenshots
             )
         }
+    }
+
+    /// Per-device entries of harness.json, keyed by simulator name, for
+    /// devices with two built-in displays. `host_capture` has the harness
+    /// ask for each screenshot (`HostScreenshotService`); `display`,
+    /// `hinge_angle` and `display_size` have it open or close the device
+    /// before launching the app and wait until that display is active. Other
+    /// devices get no entry, and the harness behaves as before for them.
+    package static func harnessDeviceSettings(for devices: [ResolvedDevice]) -> [String: [String: Any]] {
+        var settings: [String: [String: Any]] = [:]
+        for device in devices where device.hasMultipleBuiltInDisplays {
+            var entry: [String: Any] = ["host_capture": true]
+            if let display = device.display, let chosen = device.requestedBuiltInDisplay {
+                entry["display"] = display.rawValue
+                entry["hinge_angle"] = display.hingeAngle
+                entry["display_size"] = [chosen.width, chosen.height]
+            }
+            settings[device.simulatorName] = entry
+        }
+        return settings
     }
 
     // MARK: - Simple Mode
@@ -975,6 +1030,14 @@ package struct CaptureOrchestrator: Sendable {
         // names each file after the device's position in the list
         // (screenshot_001, screenshot_002), so devices that share a label
         // keep separate files.
+
+        // Only a UI test can open an iPhone Duo (XCUIDevice.hinge); simple
+        // mode launches the app with simctl and would capture the outer
+        // display under an inner-display configuration.
+        if let opened = resolvedDevices.first(where: { $0.display == .inner }) {
+            throw CLIError.configInvalid(reason: "\(opened.simulatorName) has display: inner, which needs UI-test capture: "
+                + "only a UI test can open the device. Run capture without --mode simple, or remove display: inner to capture the outer display.")
+        }
 
         guard let firstDevice = resolvedDevices.first else {
             throw CLIError.noDevicesConfigured

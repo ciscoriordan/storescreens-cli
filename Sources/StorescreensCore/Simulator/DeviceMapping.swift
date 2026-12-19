@@ -37,10 +37,11 @@ package struct AppStoreScreenSize: Codable, Hashable, Sendable {
     }
 
     /// App Store Connect's `screenshotDisplayType` for this size, or nil when
-    /// App Store Connect has no screenshot slot for it (the iPhone Duo, Apple
-    /// Watch, or a size storescreens does not know). `ScreenshotDisplayType`
-    /// is the source of truth for which App Store size class a pixel size
-    /// belongs to; the label in `displayName` is not.
+    /// App Store Connect has no screenshot slot for it (Apple Watch, or a
+    /// size storescreens does not know). Both iPhone Duo displays give
+    /// `APP_IPHONE_DUO`. `ScreenshotDisplayType` is the source of truth for
+    /// which App Store size class a pixel size belongs to; the label in
+    /// `displayName` is not.
     package var screenshotDisplayType: String? {
         ScreenshotDisplayType.resolve(productFamily: productFamily, width: width, height: height)
     }
@@ -96,14 +97,13 @@ package struct AppStoreScreenSize: Codable, Hashable, Sendable {
     /// The name is more than cosmetic. It is written to manifest.json as the
     /// device's `deviceType`, it becomes the output filename prefix
     /// ("iPhone 6.9\"" -> "iPhone_6.9_Home.png"), and it keys the HTML
-    /// preview pages. Render and submit read the product family from its
-    /// "iPhone" / "iPad" prefix. Two sizes that share a name therefore share
-    /// output files, so a UI-test capture that includes both overwrites one
-    /// with the other (capture warns, see `ResolvedDevice.sharedLabels`;
-    /// simple mode names files by device position instead), and renaming
-    /// an existing entry renames every file captured for that size. The App
-    /// Store size class used for upload is not taken from this name: submit
-    /// decides it from each PNG's pixel size through `ScreenshotDisplayType`.
+    /// preview pages. Two sizes that share a name therefore share output
+    /// files, so a UI-test capture that includes both overwrites one with the
+    /// other (capture warns, see `ResolvedDevice.sharedLabels`; simple mode
+    /// names files by device position instead), and renaming an existing
+    /// entry renames every file captured for that size. The App Store size
+    /// class is not taken from this name: `ScreenshotDisplayType` decides it
+    /// from the pixel size.
     ///
     /// A size missing from this table still captures, under an auto-generated
     /// "iPhone WxH" name, until the table is updated.
@@ -123,11 +123,10 @@ package struct AppStoreScreenSize: Codable, Hashable, Sendable {
         "1-828x1792":  "iPhone 6.1\"",    // iPhone Xr, 11
         "1-750x1334":  "iPhone 4.7\"",    // iPhone 6s, 7, 8, SE 2/3
         "1-640x1136":  "iPhone 4\"",      // iPhone SE 1st gen, 5s
-        // iPhone Duo (foldable). Each display gets its own name because the
-        // simulator produces screenshots of whichever display the device's
-        // pose (folded or open) has active. App Store Connect lists both
-        // sizes but has no upload slot for them yet.
-        "1-1398x2034": "iPhone Duo outer", // iPhone Duo outer display (folded)
+        // iPhone Duo (foldable). Each display gets its own name, so the
+        // files of the two displays stay apart, although App Store Connect
+        // takes both in one APP_IPHONE_DUO set of at most 10.
+        "1-1398x2034": "iPhone Duo outer", // iPhone Duo outer display (closed)
         "1-2007x2853": "iPhone Duo inner", // iPhone Duo inner display (open)
         // iPad
         "2-2064x2752": "iPad Pro 13\"",   // iPad Pro 13-inch M4/M5
@@ -198,10 +197,10 @@ package struct DeviceMapping {
     /// largest would pick one of those on some devices.
     ///
     /// A device with two built-in displays (the iPhone Duo: outer display
-    /// when folded, inner when open) still gets one size here, and which
-    /// display a screenshot shows depends on a pose storescreens cannot set.
-    /// Capture therefore labels each screenshot by its own pixel size when it
-    /// differs from this one (`OutputOrganizer.labelSize`).
+    /// when closed, inner when open) gets the one it boots on here, the
+    /// outer display. `builtInDisplays` lists both, and a device configured
+    /// with `display: inner` is sized from the second one
+    /// (`SimulatorManager.resolveDevices`).
     static func mainDisplay(in capabilities: [String: Any]) -> (width: Int, height: Int)? {
         guard let inner = capabilities["capabilities"] as? [String: Any],
               let displays = inner["displays"] as? [[String: Any]] else {
@@ -213,6 +212,37 @@ package struct DeviceMapping {
             return nil
         }
         return (width, height)
+    }
+
+    /// Every built-in display of the device type at `bundlePath`, in
+    /// capabilities.plist order (the boot display, screenID 1, first). Empty
+    /// for device types whose bundle has no capabilities.plist, which older
+    /// CoreSimulator releases did not ship; those devices have one display.
+    package static func builtInDisplays(bundlePath: String) -> [BuiltInDisplay] {
+        let resources = (bundlePath as NSString).appendingPathComponent("Contents/Resources")
+        guard let capabilities = readPlist(atPath: (resources as NSString).appendingPathComponent("capabilities.plist")) else {
+            return []
+        }
+        return builtInDisplays(in: capabilities)
+    }
+
+    /// The `capabilities.displays` entries whose `displayType` is
+    /// `integrated`: the iPhone Duo lists screenID 1 (outer, 1398x2034) and
+    /// screenID 3 (inner, 2007x2853); TV out, CarPlay and the resizable scene
+    /// are left out. screenID 1 comes first whatever its position.
+    package static func builtInDisplays(in capabilities: [String: Any]) -> [BuiltInDisplay] {
+        guard let inner = capabilities["capabilities"] as? [String: Any],
+              let displays = inner["displays"] as? [[String: Any]] else {
+            return []
+        }
+        let builtIn = displays.compactMap { entry -> BuiltInDisplay? in
+            guard (entry["displayType"] as? String) == "integrated",
+                  let screenID = intValue(entry["screenID"]),
+                  let width = intValue(entry["width"]),
+                  let height = intValue(entry["height"]) else { return nil }
+            return BuiltInDisplay(screenID: screenID, width: width, height: height)
+        }
+        return builtIn.filter { $0.screenID == 1 } + builtIn.filter { $0.screenID != 1 }
     }
 
     private static func readPlist(atPath path: String) -> [String: Any]? {

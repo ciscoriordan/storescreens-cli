@@ -91,7 +91,23 @@ struct InitCommand: AsyncParsableCommand {
             // Warn about missing required App Store sizes
             detector.warnMissingRequiredSizes(sizeMap: sizeMap, logger: logger)
 
-            deviceConfigs.append(contentsOf: defaultDevices.map { DeviceConfig(simulator: $0.name) })
+            let duo = DefaultDevicePicker.duo(from: devices, sizes: sizeMap)
+            // On a machine whose only iPhone is the Duo, the picker falls back
+            // to it; it is then listed once, as the Duo entry below.
+            deviceConfigs.append(contentsOf: defaultDevices.filter { $0.udid != duo?.udid }.map { DeviceConfig(simulator: $0.name) })
+
+            // App Store Connect requires iPhone Duo screenshots from April 2027
+            // for apps built with the iOS 27.1 SDK or later. The inner display
+            // is the one that shows what the Duo adds, but only an iOS 27.3 or
+            // later runtime can open the simulator; on older ones the outer
+            // display is captured.
+            if let duo {
+                let opens = DefaultDevicePicker.canOpenForInnerDisplay(duo)
+                deviceConfigs.append(DeviceConfig(simulator: duo.name, display: opens ? .inner : nil))
+                logger.log("Added \(duo.name) for App Store Connect's iPhone Duo screenshots"
+                    + (opens ? " (inner display)" : " (outer display; capturing the inner display needs an iOS 27.3 or later runtime)"),
+                    level: .success)
+            }
         }
 
         if hasMacOS {
@@ -150,6 +166,12 @@ struct InitCommand: AsyncParsableCommand {
             }
             if device.platform == "watchOS" {
                 yaml += "    # companion: iPhone 18 Pro\n    # companion_scheme: MyPhoneApp\n"
+            }
+            if let display = device.display {
+                yaml += "    # inner opens the iPhone Duo before the app launches; outer keeps it closed.\n"
+                yaml += "    display: \(display.rawValue)\n"
+            } else if device.simulator.hasPrefix("iPhone Duo") {
+                yaml += "    # display: inner  # needs Xcode 27.3 and an iOS 27.3 or later simulator runtime\n"
             }
         }
 

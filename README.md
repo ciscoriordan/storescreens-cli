@@ -6,7 +6,7 @@
 
 StoreScreens sets up simulators, runs your XCUITest screenshot flows, and collects authentic raw captures across devices, locales, and appearances. It provides a Swift CLI and a capture-only MCP server.
 
-Version 4.2 also includes `storescreens laurels`, which prepares configurable laurel badges and renders them through Koubou. The artwork and templates are bundled with the CLI.
+It also includes `storescreens laurels`, which prepares configurable laurel badges and renders them through Koubou. The artwork and templates are bundled with the CLI.
 
 ## Why StoreScreens?
 
@@ -29,7 +29,7 @@ Prebuilt binaries require an Apple silicon Mac with macOS 14 or later. Capture r
 ### mise
 
 ```sh
-mise use -g github:ciscoriordan/storescreens-cli@4.3.0
+mise use -g github:ciscoriordan/storescreens-cli@4.4.0
 storescreens --version
 ```
 
@@ -131,7 +131,7 @@ test_target: MyAppUITests
 test_class: ScreenshotTests
 ```
 
-Use `storescreens list` to choose names installed on the machine. iPhone 17 Pro Max uses an iOS 26 runtime; iPhone 18 Pro Max uses iOS 27. Native macOS targets use `platform: macOS` with a name such as `Mac 2560x1600`.
+Use `storescreens list` to choose names installed on the machine. iPhone 17 Pro Max uses an iOS 26 runtime; iPhone 18 Pro Max uses iOS 27; the iPhone Duo needs iOS 27.1 or later (see [iPhone Duo](#iphone-duo)). Native macOS targets use `platform: macOS` with a name such as `Mac 2560x1600`.
 
 The configuration also accepts `workspace` instead of `project`, `launch_arguments`, `derived_data_path`, `warmup_run`, `preflight`, `dismiss_system_alerts`, `status_bar`, `status_bar_arguments`, `keep_runs`, `keep_old_previews`, `locale_flags`, and `log_level`. `keep_runs: 1` merges successful captures into the output directory; zero keeps every run, and larger values keep that many timestamped runs.
 
@@ -171,6 +171,29 @@ result_bundle_dir: screenshots/watch/results
 `platform: watchOS` is inferred from the simulator when omitted. `companion` pairs and boots the specified iPhone with the Watch; an existing pairing with another phone is preserved and reported as an error. Set `companion_scheme` to the iPhone app's separate iOS scheme to build, install, and launch it before the Watch tests. Without that field, install and prepare the companion app separately. Keep the iPhone target out of the Watch scheme's test build action. Paired Watch devices run sequentially so activating a pair cannot interrupt another capture. Capture the phone and Watch with separate configurations and schemes.
 
 Watch captures use dark appearance, including when `appearances` is omitted. Light-only selections are rejected. iOS appearance and status-bar overrides do not run on watchOS. Raw PNGs, Watch size labels, locale metadata, partial reruns, and retained `.xcresult` bundles work through both CLI and MCP. Rendering and uploads remain separate operations.
+
+### iPhone Duo
+
+StoreScreens 4.4 and later capture the iPhone Duo. It opens like a book. App Store Connect takes screenshots of both of its displays, each in either orientation: the outer display (1398x2034) shows the closed phone, and the inner display (2007x2853) shows it open. Both go in one iPhone Duo screenshot set of up to 10 images per localization. That set is separate from the required 6.9" or 6.5" iPhone set, and App Store Connect does not fill it by scaling other sizes. Apple requires it from April 2027 for apps built with the iOS 27.1 SDK or later. When an iPhone Duo simulator is installed, `storescreens init` adds it next to the main iPhone.
+
+Choose the display for each device entry with `display`:
+
+```yaml
+devices:
+  - simulator: iPhone 18 Pro Max
+  - simulator: iPhone Duo
+    display: inner
+```
+
+`display: inner` opens the simulator before the app launches, and `display: outer` keeps it closed. Without the key, the device stays closed unless your test opens it with `XCUIDevice.shared.hinge`. One simulator captures one display per run. To capture both, create a second iPhone Duo under another name and give each entry its own `display`:
+
+```sh
+xcrun simctl create "iPhone Duo Closed" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo com.apple.CoreSimulator.SimRuntime.iOS-27-3
+```
+
+Each file is labeled by its size, as `iPhone Duo inner` or `iPhone Duo outer`, for example `en-US/light/iPhone_Duo_inner_Home.png`. Upload both displays to the same App Store Connect set; ASC CLI uses `--device-type IPHONE_DUO`.
+
+Opening the simulator from a UI test needs Xcode 27.3 or later and an iOS 27.3 or later simulator runtime; older runtimes ignore the hinge, and capture refuses `display: inner` on them. XCTest's own images of the inner display are one pixel short in each direction (2006x2852) and keep the panel's orientation. On the iPhone Duo, the generated harness therefore asks StoreScreens to take each screenshot with `simctl` on the Mac, and its `.xcresult` attachments hold those same files. Capture rejects images that are black, that are not the requested display, or that are XCTest's own images of the inner display, and keeps the previous output. A harness from an earlier version saves XCTest's own images. `storescreens setup` does not replace an existing `ScreenshotTests.swift` without asking, and replacing it drops your navigation code, so print the current harness with `storescreens setup --print-template` and copy its iPhone Duo parts into yours: the `deviceSettings` and `deviceName` properties, the `harness.json` devices lookup and the `setDisplay()` call in `setUpWithError`, the `setDisplay`, `isHostCaptureServing` and `requestHostScreenshot` methods, and the whole `takeScreenshot` method. `--mode simple` cannot open the device and rejects `display: inner`. Capture rejects a config that lists the same simulator with two different displays.
 
 ## Commands
 
@@ -288,6 +311,11 @@ python3 scripts/smoke-watch-capture.py
 # Watch simple capture: also requires Pillow.
 python3 scripts/smoke-watch-simple-capture.py --sanity
 python3 scripts/smoke-watch-simple-capture.py
+# iPhone Duo: requires Xcode 27.3, the iOS 27.3 or later runtime, xcodegen and Pillow.
+python3 scripts/smoke-duo-capture.py --sanity
+python3 scripts/smoke-duo-capture.py
+# Type-checks the generated harness for iOS, watchOS and macOS (swift test runs it too).
+bash scripts/typecheck-harness.sh
 ```
 
 The simulator smoke test navigates a fixture app, captures two authentic screens, verifies partial reruns, then saves a screenshot and deliberately fails a test. It requires a nonzero capture exit and byte-identical previous output, verifies recovery, and collects the original images from a preserved `.xcresult`. It keeps its temporary artifacts for inspection.
@@ -295,6 +323,8 @@ The simulator smoke test navigates a fixture app, captures two authentic screens
 The Watch smoke test generates watch-only and companion-app fixtures. It checks configuration and harness generation, CLI and MCP capture, pairing, Watch dimensions, attachment collection, partial reruns, and preservation of previous output after a failed test. `--sanity` runs one watch-only capture first. The script removes only its own simulators and retains its artifacts.
 
 The Watch simple-capture smoke test exercises seven locales on both 42 mm and 46 mm Watch simulators, delayed visible content, app exits, and failure preservation. `--sanity` runs one size and locale first. It also checks Release builds and persistent DerivedData. The script creates and removes its own simulator pairs and retains its artifacts.
+
+The iPhone Duo smoke test creates two iPhone Duo simulators, one with `display: inner` and one with `display: outer`, and captures a fixture app on both in parallel. It checks that every PNG is exactly one display at a size App Store Connect takes, is not black, and is labeled for that display, and that the `.xcresult` attachments are the same images. It then checks the failure paths: a harness that saves XCTest's own images is rejected without changing previous output, `display: inner` on an iOS 27.1 runtime is refused before building, and simple mode is refused. `--sanity` runs one inner-display capture of one screenshot. The script removes only its own simulators and retains its artifacts.
 
 `python3 scripts/test-laurels-cli.py PATH_TO_RELEASE_ARCHIVE` extracts a release into an isolated directory and verifies bundled resources, a Koubou render, paths with spaces, missing-dependency instructions, and preservation of previous PNGs after a failed layout check. It also accepts the path to an installed `storescreens` executable.
 

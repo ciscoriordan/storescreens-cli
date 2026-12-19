@@ -2,10 +2,11 @@ import XCTest
 @testable import StorescreensCore
 
 /// The `ScreenshotDisplayType` schema of Apple's App Store Connect OpenAPI
-/// spec 4.4.1, copied independently of the production list so a value added
-/// to both `ScreenshotDisplayType.validValues` and a resolve table by mistake
-/// still fails here. `SubmitOrchestratorTests` uses it to make its stubbed
-/// `POST /v1/appScreenshotSets` reject anything else, as App Store Connect does.
+/// spec 4.6.1 (the same list as 4.4.1), then APP_IPHONE_DUO, which the API
+/// accepts but no published spec lists. Copied independently of the
+/// production list so a value added to both
+/// `ScreenshotDisplayType.validValues` and a resolve table by mistake still
+/// fails here.
 enum ASCOpenAPIScreenshotDisplayTypes {
     static let all: [String] = [
         "APP_IPHONE_67", "APP_IPHONE_61", "APP_IPHONE_65", "APP_IPHONE_58",
@@ -21,6 +22,7 @@ enum ASCOpenAPIScreenshotDisplayTypes {
         "IMESSAGE_APP_IPHONE_40",
         "IMESSAGE_APP_IPAD_PRO_3GEN_129", "IMESSAGE_APP_IPAD_PRO_3GEN_11",
         "IMESSAGE_APP_IPAD_PRO_129", "IMESSAGE_APP_IPAD_105", "IMESSAGE_APP_IPAD_97",
+        "APP_IPHONE_DUO",
     ]
 }
 
@@ -131,6 +133,9 @@ final class ScreenshotDisplayTypeTests: XCTestCase {
         // iPhone 3.5"
         (1, 640, 960, "APP_IPHONE_35"),
         (1, 640, 920, "APP_IPHONE_35"),
+        // iPhone Duo, both displays in one class
+        (1, 1398, 2034, "APP_IPHONE_DUO"),
+        (1, 2007, 2853, "APP_IPHONE_DUO"),
         // iPad 13"
         (2, 2064, 2752, "APP_IPAD_PRO_3GEN_129"),
         // iPad 12.9" (also an accepted 13" size; kept on APP_IPAD_PRO_129)
@@ -161,10 +166,6 @@ final class ScreenshotDisplayTypeTests: XCTestCase {
                 row.expected,
                 "\(row.height)x\(row.width) landscape"
             )
-            XCTAssertNil(
-                ScreenshotDisplayType.awaitingUploadSupport(productFamily: row.family, width: row.width, height: row.height),
-                "\(row.width)x\(row.height) is uploadable, not awaiting support"
-            )
         }
     }
 
@@ -174,13 +175,12 @@ final class ScreenshotDisplayTypeTests: XCTestCase {
         for (family, w, h) in [(1, 828, 1792), (2, 1620, 2160)] {
             XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: family, width: w, height: h))
             XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: family, width: h, height: w))
-            XCTAssertNil(ScreenshotDisplayType.awaitingUploadSupport(productFamily: family, width: w, height: h))
         }
     }
 
     // MARK: - Only real enum values
 
-    func testValidValues_matchOpenAPI_4_4_1() {
+    func testValidValues_matchOpenAPI_4_6_1_plusDuo() {
         XCTAssertEqual(ScreenshotDisplayType.validValues, ASCOpenAPIScreenshotDisplayTypes.all)
     }
 
@@ -199,24 +199,26 @@ final class ScreenshotDisplayTypeTests: XCTestCase {
 
     // MARK: - iPhone Duo
 
-    func testIPhoneDuo_awaitingUploadSupport_bothOrientations() {
-        let cases: [(w: Int, h: Int, screen: String)] = [
-            (1398, 2034, "iPhone Duo outer display"),
-            (2007, 2853, "iPhone Duo inner display"),
-        ]
-        for c in cases {
-            XCTAssertEqual(ScreenshotDisplayType.awaitingUploadSupport(productFamily: 1, width: c.w, height: c.h), c.screen)
-            XCTAssertEqual(ScreenshotDisplayType.awaitingUploadSupport(productFamily: 1, width: c.h, height: c.w), c.screen)
-            // No API value yet, so nothing to upload under.
-            XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: 1, width: c.w, height: c.h))
-            XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: 1, width: c.h, height: c.w))
+    /// App Store Connect takes both iPhone Duo displays, in either
+    /// orientation, in one APP_IPHONE_DUO set (since October 5, 2026).
+    func testIPhoneDuo_bothDisplays_resolveToAppIPhoneDuo() {
+        for (w, h) in [(1398, 2034), (2007, 2853)] {
+            XCTAssertEqual(ScreenshotDisplayType.resolve(productFamily: 1, width: w, height: h), "APP_IPHONE_DUO")
+            XCTAssertEqual(ScreenshotDisplayType.resolve(productFamily: 1, width: h, height: w), "APP_IPHONE_DUO")
             // The sizes are iPhone sizes only.
-            XCTAssertNil(ScreenshotDisplayType.awaitingUploadSupport(productFamily: 2, width: c.w, height: c.h))
+            XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: 2, width: w, height: h))
         }
     }
 
-    func testAwaitingUploadSupport_nilForUnknownSizes() {
-        XCTAssertNil(ScreenshotDisplayType.awaitingUploadSupport(productFamily: 1, width: 999, height: 1999))
-        XCTAssertNil(ScreenshotDisplayType.awaitingUploadSupport(productFamily: 6, width: 1398, height: 2034))
+    /// XCTest's own image of the inner display is a pixel short in each
+    /// direction; App Store Connect takes no such size.
+    func testXCTestInnerDisplaySize_resolvesToNothing() {
+        XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: 1, width: 2006, height: 2852))
+        XCTAssertNil(ScreenshotDisplayType.resolve(productFamily: 1, width: 2852, height: 2006))
+    }
+
+    func testIPhoneDuo_isAValidValue() {
+        XCTAssertTrue(ScreenshotDisplayType.validValues.contains("APP_IPHONE_DUO"))
+        XCTAssertTrue(ScreenshotDisplayType.resolvableValues.contains("APP_IPHONE_DUO"))
     }
 }

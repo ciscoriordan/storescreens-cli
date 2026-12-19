@@ -93,6 +93,22 @@ kou generate ../MyApp/koubou-tablet.yml
 
 These example frames have screen areas matching the 1320×2868 phone and 2064×2752 tablet captures. Select a matching frame and output size for different devices. The helper writes relative image paths and a simple centered layout; all framing and rendering happen in Koubou. Review the generated layout, localizations, colors, and output sizes before adopting it as a marketing template.
 
+### iPhone Duo
+
+Capture each iPhone Duo display on its own simulator entry, with `display: inner` or `display: outer` (see [iPhone Duo](../README.md#iphone-duo)). The inner display comes out 2853×2007 when the app is laid out wider than tall, and 2007×2853 otherwise. Koubou has a size and frames for each display and orientation:
+
+```sh
+kou list-frames 'iPhone Duo'
+python3 examples/koubou-config.py ../MyApp/screenshots/raw/manifest.json \
+  --simulator 'iPhone Duo' \
+  --frame 'iPhone Duo - Night Sky - Inner Open Landscape' --size iPhoneDuo_Inner_Landscape \
+  --config ../MyApp/koubou-duo.yml \
+  --output-dir ../MyApp/screenshots/rendered/duo
+kou generate ../MyApp/koubou-duo.yml
+```
+
+Use `iPhoneDuo_Inner` and an `Inner Open Portrait` frame for 2007×2853 captures, and `iPhoneDuo_Outer` (or `iPhoneDuo_Outer_Landscape`) with an `Outer Closed` frame for the outer display. Both displays go in the same App Store Connect set, at most 10 images per localization; preview an upload with `--device-type IPHONE_DUO`, as in [Preview an upload](#preview-an-upload).
+
 ## Add laurel badges
 
 For badges around rating, review, or feature copy, use the [Koubou laurel layout pack](laurels/README.md). It includes the laurel artwork used in Flex, measured default positioning, individual badge and text offsets, and checked renders for phone, tablet, and landscape artwork.
