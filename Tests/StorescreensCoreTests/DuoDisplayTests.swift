@@ -87,7 +87,10 @@ final class DisplayConfigTests: XCTestCase {
           - simulator: iPhone Duo
             display: open
         """)) { error in
-            XCTAssertTrue(String(describing: error).contains("display must be outer or inner, not 'open'"), "\(error)")
+            // String(describing:) of a DecodingError escapes quotes on some
+            // Swift versions, so read the context the loader reports.
+            let decoding = try? XCTUnwrap(error as? DecodingError)
+            XCTAssertEqual(decoding.map(ConfigLoader.describe), "devices.0.display: display must be outer or inner, not 'open'")
         }
     }
 
